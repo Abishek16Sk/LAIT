@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -6,8 +7,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.questions import get_db
+from app.api.conversations import conversation_title, get_owned_conversation, serialize_conversation
 from app.core.auth import get_current_user
+from app.models.conversation import ChatMessage, Conversation
 from app.models.question import Attempt, Question
+from app.services.chat_memory import retrieve_chat_memory
 from app.services.gemini import generate_question_explanation, generate_reasoning_feedback, generate_tutor_response
 from app.services.retrieval import retrieve_reference_context
 
@@ -18,6 +22,8 @@ class TutorMessage(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     subject: str | None = Field(default=None, max_length=100)
     learner_context: str | None = Field(default=None, max_length=4000)
+    conversation_id: int | None = Field(default=None, gt=0)
+    user_message_id: int | None = Field(default=None, gt=0)
 
 
 class ReasoningFeedbackRequest(BaseModel):
@@ -88,11 +94,51 @@ def tutor_chat(
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
+    if request.conversation_id is None:
+        conversation = Conversation(
+            user_id=current_user["id"],
+            title=conversation_title(request.message),
+        )
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+    else:
+        conversation = get_owned_conversation(db, request.conversation_id, current_user["id"])
+
+    chat_context, chat_sources = retrieve_chat_memory(
+        db,
+        current_user["id"],
+        conversation.id,
+        request.message,
+        request.user_message_id,
+    )
+    if request.user_message_id is not None:
+        saved_user_message = db.scalar(
+            select(ChatMessage).where(
+                ChatMessage.id == request.user_message_id,
+                ChatMessage.conversation_id == conversation.id,
+                ChatMessage.user_id == current_user["id"],
+                ChatMessage.role == "user",
+                ChatMessage.content == request.message,
+            )
+        )
+        if saved_user_message is None:
+            raise HTTPException(status_code=422, detail="The saved chat message could not be verified.")
+    else:
+        db.add(ChatMessage(
+            conversation_id=conversation.id,
+            user_id=current_user["id"],
+            role="user",
+            content=request.message,
+        ))
+    conversation.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
     reference_context, reference_sources = retrieve_reference_context(request.message)
     question_context, question_sources = retrieve_question_context(db, request.message, request.subject)
-    contexts = [context for context in (reference_context, question_context) if context]
+    contexts = [context for context in (reference_context, question_context, chat_context) if context]
     retrieved_context = "\n\n".join(contexts) or None
-    sources = reference_sources + question_sources
+    sources = reference_sources + question_sources + chat_sources
     try:
         response = generate_tutor_response(
             request.message,
@@ -104,7 +150,23 @@ def tutor_chat(
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
-    return {"response": response, "provider": "gemini", "sources": sources, "retrieval": "reference_and_question_bank"}
+    db.add(ChatMessage(
+        conversation_id=conversation.id,
+        user_id=current_user["id"],
+        role="assistant",
+        content=response,
+        sources=sources,
+    ))
+    conversation.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(conversation)
+    return {
+        "response": response,
+        "provider": "gemini",
+        "sources": sources,
+        "retrieval": "reference_question_bank_and_chat_history",
+        "conversation": serialize_conversation(conversation),
+    }
 
 
 @router.post("/answer-feedback")

@@ -4,10 +4,12 @@ import Sidebar from '../components/Sidebar'
 import AnalyticsPanel from '../components/AnalyticsPanel'
 import Onboarding from './Onboarding'
 import { fetchProgress } from '../services/api'
-import type { LearnerProfile, LearnerProgress } from '../types/lait'
+import { fetchConversations } from '../services/api'
+import type { ConversationSummary, LearnerProfile, LearnerProgress } from '../types/lait'
 
 const ChatWindow = lazy(() => import('../components/ChatWindow'))
 const PracticePanel = lazy(() => import('../components/PracticePanel'))
+const AssessmentPanel = lazy(() => import('../components/AssessmentPanel'))
 const HistoryPanel = lazy(() => import('../components/HistoryPanel'))
 const LearningPlanPanel = lazy(() => import('./LearningPlanPanel'))
 
@@ -23,6 +25,8 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
   const [collapsed, setCollapsed] = useState(false)
   const [editingProfile, setEditingProfile] = useState(false)
   const [progress, setProgress] = useState<LearnerProgress | null>(null)
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(null)
 
   const loadProgress = useCallback(async () => {
     try {
@@ -36,27 +40,59 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
     void loadProgress()
   }, [loadProgress])
 
+  useEffect(() => {
+    void fetchConversations().then(result => setConversations(result.conversations)).catch(() => setConversations([]))
+  }, [])
+
+  const handleNavigate = (page: string) => {
+    setActive(page)
+    setActiveConversationId(null)
+  }
+
+  const handleConversationUpdate = (conversation: ConversationSummary) => {
+    setConversations(previous => [conversation, ...previous.filter(item => item.id !== conversation.id)]
+      .sort((left, right) => right.updated_at.localeCompare(left.updated_at)))
+    setActiveConversationId(conversation.id)
+    setActive(conversation.title)
+  }
+
   return (
     <div className="dashboard-layout">
       <Sidebar
         active={active}
-        onNavigate={setActive}
+        onNavigate={handleNavigate}
         collapsed={collapsed}
         onToggle={() => setCollapsed(!collapsed)}
         displayName={profile.display_name}
         email={email}
         onSignOut={onSignOut}
+        conversations={conversations}
+        activeConversationId={activeConversationId}
+        onSelectConversation={conversation => {
+          setActive(conversation.title)
+          setActiveConversationId(conversation.id)
+        }}
       />
       <Suspense fallback={<div className="practice-loading">Loading LAIT…</div>}>
-        {active === 'My Learning' && editingProfile
+        {activeConversationId !== null || active === 'New Chat'
+          ? <ChatWindow
+            page={active}
+            onNavigate={handleNavigate}
+            profile={profile}
+            conversationId={activeConversationId}
+            onConversationUpdate={handleConversationUpdate}
+          />
+          : active === 'My Learning' && editingProfile
           ? <Onboarding profile={profile} email={email} onSaved={saved => { onProfileChange(saved); setEditingProfile(false) }} onCancel={() => setEditingProfile(false)} />
           : active === 'My Learning'
             ? <LearningPlanPanel profile={profile} onEdit={() => setEditingProfile(true)} onProfileChange={onProfileChange} />
-            : active === 'Practice Questions' || active === 'Assessments'
+            : active === 'Practice Questions'
           ? <PracticePanel onAttempt={() => void loadProgress()} />
+          : active === 'Assessments'
+            ? <AssessmentPanel onAttempt={() => void loadProgress()} />
           : active === 'History'
             ? <HistoryPanel progress={progress} />
-            : <ChatWindow page={active} onNavigate={setActive} profile={profile} />}
+            : <ChatWindow page={active} onNavigate={handleNavigate} profile={profile} conversationId={null} onConversationUpdate={handleConversationUpdate} />}
       </Suspense>
       <AnalyticsPanel progress={progress} />
     </div>

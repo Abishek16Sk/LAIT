@@ -94,3 +94,19 @@ export type LearningPlan = {
   selected_scenario: string
   generated_at: string
 }
+
+export type ConversationSummary = {
+  id: number
+  user_id: string
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+export type SavedChatMessage = {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+  sources: Array<{ label: string; url: string | null }>
+  created_at: string
+}

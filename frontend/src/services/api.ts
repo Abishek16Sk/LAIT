@@ -1,5 +1,5 @@
 import type { AnswerResult, LearnerProgress, Question } from '../types/lait'
-import type { LearnerProfile, LearningPlan, StudyPlanScenario } from '../types/lait'
+import type { ConversationSummary, LearnerProfile, LearningPlan, SavedChatMessage, StudyPlanScenario } from '../types/lait'
 import { currentAccessToken, currentUserId } from './auth'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
@@ -45,10 +45,25 @@ export async function fetchProgress() {
   return request<LearnerProgress>(`/api/learners/${encodeURIComponent(id)}/progress`)
 }
 
-export function askTutor(message: string, subject?: string, learnerContext?: string) {
-  return request<{ response: string; provider: string; sources: Array<{ label: string; url: string | null }> }>('/api/tutor/chat', {
+export function fetchConversations() {
+  return request<{ conversations: ConversationSummary[] }>('/api/conversations')
+}
+
+export function createConversation(firstMessage: string) {
+  return request<{ conversation: ConversationSummary; user_message_id: number }>('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ message, subject, learner_context: learnerContext }),
+    body: JSON.stringify({ first_message: firstMessage }),
+  })
+}
+
+export function fetchConversationMessages(conversationId: number) {
+  return request<{ conversation: ConversationSummary; messages: SavedChatMessage[] }>(`/api/conversations/${conversationId}/messages`)
+}
+
+export function askTutor(message: string, subject?: string, learnerContext?: string, conversationId?: number, userMessageId?: number) {
+  return request<{ response: string; provider: string; sources: Array<{ label: string; url: string | null }>; conversation: ConversationSummary }>('/api/tutor/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, subject, learner_context: learnerContext, conversation_id: conversationId, user_message_id: userMessageId }),
   })
 }
 

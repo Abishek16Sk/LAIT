@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle, Volume2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -6,41 +6,85 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import ChatInput from './ChatInput'
-import { askTutor } from '../services/api'
-import type { LearnerProfile } from '../types/lait'
+import { askTutor, createConversation, fetchConversationMessages } from '../services/api'
+import { speakLaitText } from '../services/speech'
+import type { ConversationSummary, LearnerProfile } from '../types/lait'
 
 type ChatMessage = {
   role: 'user' | 'assistant'
   text: string
   sources?: Array<{ label: string; url: string | null }>
+  id?: number
 }
 
 type ChatWindowProps = {
   page: string
   onNavigate: (page: string) => void
   profile: LearnerProfile
+  conversationId: number | null
+  onConversationUpdate: (conversation: ConversationSummary) => void
 }
 
 function renderableMath(text: string) {
   return text.replace(/\[latex\]([\s\S]*?)\[\/latex\]/gi, (_match, formula: string) => `$${formula}$`)
 }
 
-export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProps) {
+export default function ChatWindow({ page, onNavigate, profile, conversationId, onConversationUpdate }: ChatWindowProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sending, setSending] = useState(false)
+  const [loadingHistory, setLoadingHistory] = useState(false)
   const [error, setError] = useState('')
+  const skipLoadId = useRef<number | null>(null)
 
-  const sendMessage = async (message: string) => {
-    if (sending) return
+  useEffect(() => {
+    setError('')
+    if (conversationId === null) {
+      setMessages([])
+      setLoadingHistory(false)
+      return
+    }
+    if (skipLoadId.current === conversationId) {
+      skipLoadId.current = null
+      return
+    }
+    let active = true
+    setLoadingHistory(true)
+    void fetchConversationMessages(conversationId)
+      .then(result => {
+        if (!active) return
+        setMessages(result.messages.map(item => ({ id: item.id, role: item.role, text: item.content, sources: item.sources })))
+        onConversationUpdate(result.conversation)
+      })
+      .catch(cause => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Chat history could not be loaded.')
+      })
+      .finally(() => { if (active) setLoadingHistory(false) })
+    return () => { active = false }
+  }, [conversationId])
+
+  const sendMessage = async (message: string): Promise<string | undefined> => {
+    if (sending) return undefined
     setMessages((previous) => [...previous, { role: 'user', text: message }])
     setSending(true)
     setError('')
     try {
+      let targetConversationId = conversationId
+      let userMessageId: number | undefined
+      if (targetConversationId === null) {
+        const created = await createConversation(message)
+        targetConversationId = created.conversation.id
+        userMessageId = created.user_message_id
+        skipLoadId.current = targetConversationId
+        onConversationUpdate(created.conversation)
+      }
       const learnerContext = `Learner's strongest subject: ${profile.strongest_subject}. Current focus: ${profile.focus_subject}. Preferred style: ${profile.preferred_learning_style}. Weekly study target: ${profile.weekly_study_hours} hours.`
-      const response = await askTutor(message, profile.focus_subject, learnerContext)
+      const response = await askTutor(message, profile.focus_subject, learnerContext, targetConversationId, userMessageId)
       setMessages((previous) => [...previous, { role: 'assistant', text: response.response, sources: response.sources }])
+      onConversationUpdate(response.conversation)
+      return response.response
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'LAIT tutor is unavailable.')
+      return undefined
     } finally {
       setSending(false)
     }
@@ -62,7 +106,7 @@ export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProp
     </header>
 
     <div className="conversation-area">
-      {messages.length === 0 ? <div className="welcome-content">
+      {loadingHistory ? <div className="practice-loading"><LoaderCircle className="spin" /> Loading conversation…</div> : messages.length === 0 ? <div className="welcome-content">
         <div className="welcome-icon"><BrainCircuit size={36} /></div>
         <div className="welcome-heading">
           <span className="welcome-greeting">HELLO, LEARNER</span>
@@ -88,7 +132,7 @@ export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProp
             </div>
             {message.role === 'assistant' && <button className="speak-response" onClick={() => {
               window.speechSynthesis?.cancel()
-              if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(message.text))
+              speakLaitText(message.text)
             }} aria-label="Read response aloud"><Volume2 size={15} /> Read aloud</button>}
             {message.sources && message.sources.length > 0 && <div className="retrieved-sources">
               <span>Study references</span>
@@ -103,6 +147,6 @@ export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProp
       {error && <div className="chat-error" role="alert">{error}</div>}
     </div>
 
-    <ChatInput onSend={(message) => void sendMessage(message)} disabled={sending} />
+    <ChatInput onSend={sendMessage} disabled={sending} />
   </main>
 }

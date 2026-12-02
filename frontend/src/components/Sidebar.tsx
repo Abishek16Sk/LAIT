@@ -11,6 +11,7 @@ import {
   GraduationCap,
   LogOut,
 } from 'lucide-react'
+import type { ConversationSummary } from '../types/lait'
 
 type SidebarProps = {
   active: string
@@ -20,9 +21,12 @@ type SidebarProps = {
   displayName: string
   email: string
   onSignOut: () => void
+  conversations: ConversationSummary[]
+  activeConversationId: number | null
+  onSelectConversation: (conversation: ConversationSummary) => void
 }
 
-export default function Sidebar({ active, onNavigate, collapsed, onToggle, displayName, email, onSignOut }: SidebarProps) {
+export default function Sidebar({ active, onNavigate, collapsed, onToggle, displayName, email, onSignOut, conversations, activeConversationId, onSelectConversation }: SidebarProps) {
   const items = [
     { name: 'My Learning', icon: BookOpen },
     { name: 'Practice Questions', icon: GraduationCap },
@@ -63,12 +67,14 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle, displ
       {!collapsed && (
         <div className="sidebar-section recent-section">
           <span className="section-label">RECENT CONVERSATIONS</span>
-          <button className="recent-item" onClick={() => onNavigate('Linear Algebra')}>
-            <MessageSquare size={16} /> Linear Algebra
-          </button>
-          <button className="recent-item" onClick={() => onNavigate('Probability')}>
-            <MessageSquare size={16} /> Probability
-          </button>
+          {conversations.length ? conversations.map(conversation => <button
+            className={`recent-item ${conversation.id === activeConversationId ? 'recent-item-active' : ''}`}
+            key={conversation.id}
+            onClick={() => onSelectConversation(conversation)}
+            title={conversation.title}
+          >
+            <MessageSquare size={16} /><span>{conversation.title}</span>
+          </button>) : <span className="recent-empty">Your conversations will appear here.</span>}
         </div>
       )}
 
