@@ -1,17 +1,24 @@
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.questions import get_db
+from app.core.auth import get_current_user
 from app.models.question import Attempt, Question
 
 router = APIRouter(prefix="/api/learners", tags=["Learner progress"])
 
 
 @router.get("/{learner_id}/progress")
-def learner_progress(learner_id: str, db: Session = Depends(get_db)):
+def learner_progress(
+    learner_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if learner_id != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Learner identity does not match the signed-in user.")
     rows = db.execute(
         select(Attempt, Question)
         .join(Question, Attempt.question_id == Question.id)

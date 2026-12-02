@@ -2,6 +2,7 @@ from sqlalchemy import inspect, text
 
 from app.core.database import Base, engine
 from app.models.question import Attempt, Question
+from app.models.learner import LearnerProfile
 
 
 def initialize_database():

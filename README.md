@@ -5,7 +5,7 @@ Learner-Adaptive AI Tutor for GATE Data Science and AI. The MVP connects the Rea
 ## Local setup
 
 1. Install Python 3.11 or newer and Node.js 22 or newer.
-2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`. Add a Gemini API key to enable tutoring.
+2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_ANON_KEY`. Add a Gemini API key to enable tutoring.
 3. From `backend`, install dependencies, initialize the database, and start the API.
 
 ```powershell
@@ -27,6 +27,8 @@ npm run dev
 
 Open the Vite URL shown in the terminal. The development proxy sends `/api` requests to `http://localhost:8000`.
 
+For local email/password sign-in, copy `frontend/.env.example` to `frontend/.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the same Supabase project values. Use the publishable or anon key; never use a service-role key in the browser. In Supabase Auth URL Configuration, allow the local Vite URL for email confirmation redirects. Signup follows the project's email-confirmation setting.
+
 ## Question import
 
 The importer reads the `pp-quiz-data` JSON embedded in PracticePaper subject pages. It validates MCQ, MSQ and NAT answer fields, options, ranges, and marks before opening the database transaction. It imports all configured pages and upserts questions using a source-page key plus the source question ID.
@@ -44,15 +46,17 @@ Run imports only after reviewing the source rows and confirming `DATABASE_URL` p
 
 MCQ, MSQ and NAT correctness is determined by the imported answer key. Correct answers earn the question's marks. Incorrect MCQ answers receive the question's stored negative marks (source value when available, otherwise one third of the question marks); incorrect MSQ and NAT answers receive zero. Attempts and optional response time are stored in the `attempts` table. Progress is aggregated by subject, and the recommendation selects an unanswered question from the learner's lowest-accuracy subject when possible.
 
-The demo identifies a learner with a random browser-local ID. It does not provide account registration or authentication. Learner IDs are not an access-control mechanism and the MVP should be used with demo data until authentication is added.
+Accounts use Supabase email/password Auth. LAIT stores each learner's onboarding preferences and selected plan by verified Supabase user ID. Attempts, progress, tutor context, and plans are scoped to that signed-in account.
+
+On first sign-in, learners save a display name, strongest subject, first-focus subject, weekly study time, preferred learning style, and optional exam date. The Learning page graphs accuracy for all six subject groups, compares three weekly study scenarios, and builds sessions weighted toward weak or unpracticed subjects. The selected plan is saved with the learner profile and recalculated from saved attempts.
 
 Gemini can explain a topic, answer tutor prompts using retrieved study context, and comment on submitted reasoning, but it does not determine objective correctness or numeric scores. The Gemini Developer API needs its own API key, available quota, and billing where required; a consumer Gemini subscription alone does not configure the API. Set `GEMINI_API_KEY` on the server. `GEMINI_MODEL` can select a model available to that API key.
 
 ## Database setup and schema
 
-Run `python create_tables.py` after configuring the Supabase connection. The command creates the question and attempt tables and applies additive question metadata/index changes. Keep the Supabase `DATABASE_URL` private and use a server-side database credential. Do not expose it to Vite or commit `.env` files.
+Run `python create_tables.py` after configuring the Supabase connection. The command creates question, attempt, and learner profile tables and applies additive question metadata/index changes. LAIT verifies each API access token with the Supabase Auth user endpoint. Keep the Supabase `DATABASE_URL` private and use a server-side database credential. Do not expose it to Vite or commit `.env` files.
 
-For deployment, provide `DATABASE_URL` and `GEMINI_API_KEY` as Render environment variables. The single Docker web service serves the React build and FastAPI on the same host. After setting deployment credentials, run `python create_tables.py` once in the service shell before importing questions. The `/health` endpoint checks database connectivity.
+For deployment, provide `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `GEMINI_API_KEY` as Render environment variables. The Docker build uses the public Supabase URL and anon key to configure the React bundle, and the backend uses them to verify sessions. The single Docker web service serves the React build and FastAPI on the same host. Add the deployed app URL to Supabase Auth's allowed redirect URLs, then run `python create_tables.py` once in the service shell before importing questions. The `/health` endpoint checks database connectivity.
 
 ## Verification
 

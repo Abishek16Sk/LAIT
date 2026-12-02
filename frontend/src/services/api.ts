@@ -1,11 +1,18 @@
 import type { AnswerResult, LearnerProgress, Question } from '../types/lait'
+import type { LearnerProfile, LearningPlan, StudyPlanScenario } from '../types/lait'
+import { currentAccessToken, currentUserId } from './auth'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = await currentAccessToken()
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options?.headers,
+    },
   })
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
@@ -27,14 +34,15 @@ export async function fetchQuestions(subject?: string) {
 }
 
 export function submitAnswer(questionId: number, answer: Record<string, unknown>, elapsedSeconds?: number) {
-  return request<AnswerResult>(`/api/questions/id/${questionId}/answer`, {
+  return currentUserId().then(learner_id => request<AnswerResult>(`/api/questions/id/${questionId}/answer`, {
     method: 'POST',
-    body: JSON.stringify({ learner_id: learnerId(), elapsed_seconds: elapsedSeconds, ...answer }),
-  })
+    body: JSON.stringify({ learner_id, elapsed_seconds: elapsedSeconds, ...answer }),
+  }))
 }
 
-export function fetchProgress() {
-  return request<LearnerProgress>(`/api/learners/${encodeURIComponent(learnerId())}/progress`)
+export async function fetchProgress() {
+  const id = await currentUserId()
+  return request<LearnerProgress>(`/api/learners/${encodeURIComponent(id)}/progress`)
 }
 
 export function askTutor(message: string, subject?: string, learnerContext?: string) {
@@ -45,25 +53,37 @@ export function askTutor(message: string, subject?: string, learnerContext?: str
 }
 
 export function requestReasoningFeedback(questionId: number, reasoning: string) {
-  return request<{ feedback: string; provider: string; is_correct: boolean; score: number }>('/api/tutor/answer-feedback', {
+  return currentUserId().then(learner_id => request<{ feedback: string; provider: string; is_correct: boolean; score: number }>('/api/tutor/answer-feedback', {
     method: 'POST',
-    body: JSON.stringify({ question_id: questionId, learner_id: learnerId(), reasoning }),
-  })
+    body: JSON.stringify({ question_id: questionId, learner_id, reasoning }),
+  }))
 }
 
 export function requestQuestionExplanation(questionId: number) {
-  return request<{ explanation: string; provider: string }>('/api/tutor/question-explanation', {
+  return currentUserId().then(learner_id => request<{ explanation: string; provider: string }>('/api/tutor/question-explanation', {
     method: 'POST',
-    body: JSON.stringify({ question_id: questionId, learner_id: learnerId() }),
+    body: JSON.stringify({ question_id: questionId, learner_id }),
+  }))
+}
+
+export function fetchLearnerProfile() {
+  return request<{ profile: LearnerProfile | null }>('/api/personalization/profile')
+}
+
+export function saveLearnerProfile(profile: Omit<LearnerProfile, 'user_id' | 'email' | 'selected_plan_scenario' | 'selected_plan_hours'>) {
+  return request<{ profile: LearnerProfile }>('/api/personalization/profile', {
+    method: 'PUT',
+    body: JSON.stringify(profile),
   })
 }
 
-export function learnerId() {
-  const key = 'lait-learner-id'
-  let id = localStorage.getItem(key)
-  if (!id) {
-    id = crypto.randomUUID()
-    localStorage.setItem(key, id)
-  }
-  return id
+export function fetchLearningPlan() {
+  return request<LearningPlan>('/api/personalization/plan')
+}
+
+export function selectLearningPlan(scenario: StudyPlanScenario['id']) {
+  return request<{ profile: LearnerProfile; selected_plan: StudyPlanScenario }>('/api/personalization/plan/select', {
+    method: 'POST',
+    body: JSON.stringify({ scenario }),
+  })
 }

@@ -33,7 +33,7 @@ export type SubjectProgress = {
   subject: string
   attempts: number
   correct: number
-  accuracy: number
+  accuracy: number | null
   score: number
 }
 
@@ -58,4 +58,39 @@ export type LearnerProgress = {
     score: number
     created_at: string
   }>
+}
+
+export type LearnerProfile = {
+  user_id: string
+  email: string | null
+  display_name: string
+  strongest_subject: string
+  focus_subject: string
+  weekly_study_hours: number
+  preferred_learning_style: 'balanced' | 'concepts' | 'practice'
+  target_exam_date: string | null
+  selected_plan_scenario: 'light' | 'balanced' | 'intensive'
+  selected_plan_hours: number
+}
+
+export type StudyPlanScenario = {
+  id: 'light' | 'balanced' | 'intensive'
+  title: string
+  weekly_hours: number
+  sessions: Array<{
+    day: string
+    subject: string
+    duration_minutes: number
+    activity: string
+    why: string
+  }>
+  subject_minutes: Record<string, number>
+}
+
+export type LearningPlan = {
+  profile: LearnerProfile
+  subjects: SubjectProgress[]
+  scenarios: StudyPlanScenario[]
+  selected_scenario: string
+  generated_at: string
 }

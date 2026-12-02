@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_current_user
 from app.core.database import SessionLocal
 from app.models.question import Attempt, Question
 from app.services.scoring import answer_payload, awarded_score
@@ -44,7 +45,7 @@ def question_response(q: Question):
 
 
 @router.get("/subjects")
-def get_subjects(db: Session = Depends(get_db)):
+def get_subjects(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     return {"subjects": db.scalars(select(Question.subject).distinct().order_by(Question.subject)).all()}
 
 
@@ -54,6 +55,7 @@ def get_questions(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     statement = select(Question)
     count_statement = select(func.count()).select_from(Question)
@@ -68,7 +70,7 @@ def get_questions(
 
 
 @router.get("/{number}")
-def get_question(number: int, db: Session = Depends(get_db)):
+def get_question(number: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     q = db.scalar(select(Question).where(Question.question_number == number))
     if not q:
         raise HTTPException(status_code=404, detail="Question not found")
@@ -76,7 +78,7 @@ def get_question(number: int, db: Session = Depends(get_db)):
 
 
 @router.get("/id/{question_id}")
-def get_question_by_id(question_id: int, db: Session = Depends(get_db)):
+def get_question_by_id(question_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     q = db.get(Question, question_id)
     if not q:
         raise HTTPException(status_code=404, detail="Question not found")
@@ -123,17 +125,31 @@ def evaluate_answer(q: Question, submission: AnswerSubmission, db: Session):
 
 
 @router.post("/{number}/answer")
-def submit_answer(number: int, submission: AnswerSubmission, db: Session = Depends(get_db)):
+def submit_answer(
+    number: int,
+    submission: AnswerSubmission,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     q = db.scalar(select(Question).where(Question.question_number == number))
     if not q:
         raise HTTPException(status_code=404, detail="Question not found")
+    if submission.learner_id != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Learner identity does not match the signed-in user.")
 
     return evaluate_answer(q, submission, db)
 
 
 @router.post("/id/{question_id}/answer")
-def submit_answer_by_id(question_id: int, submission: AnswerSubmission, db: Session = Depends(get_db)):
+def submit_answer_by_id(
+    question_id: int,
+    submission: AnswerSubmission,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     q = db.get(Question, question_id)
     if not q:
         raise HTTPException(status_code=404, detail="Question not found")
+    if submission.learner_id != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Learner identity does not match the signed-in user.")
     return evaluate_answer(q, submission, db)

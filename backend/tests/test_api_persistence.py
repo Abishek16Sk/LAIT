@@ -62,10 +62,12 @@ class QuestionApiPersistenceTests(unittest.TestCase):
             response = get_questions("Linear Algebra", 500, 0, session)
             self.assertEqual(response["total"], 1)
             question_id = response["questions"][0]["id"]
+            current_user = {"id": "learner-test-0001"}
             answer = submit_answer_by_id(
                 question_id,
                 AnswerSubmission(learner_id="learner-test-0001", index=1),
                 session,
+                current_user,
             )
             self.assertFalse(answer["is_correct"])
             self.assertAlmostEqual(answer["score"], -2 / 3)
@@ -75,13 +77,15 @@ class QuestionApiPersistenceTests(unittest.TestCase):
         with self.session_factory() as session:
             questions = get_questions("Machine Learning and Artificial Intelligence", 500, 0, session)
             question_id = questions["questions"][0]["id"]
+            current_user = {"id": "learner-test-0002"}
             answer = submit_answer_by_id(
                 question_id,
                 AnswerSubmission(learner_id="learner-test-0002", value=2.45),
                 session,
+                current_user,
             )
             self.assertTrue(answer["is_correct"])
-            progress = learner_progress("learner-test-0002", session)
+            progress = learner_progress("learner-test-0002", session, current_user)
             self.assertEqual(progress["attempts"], 1)
             self.assertEqual(progress["accuracy"], 100)
             self.assertEqual(progress["subjects"][0]["subject"], "Machine Learning and Artificial Intelligence")

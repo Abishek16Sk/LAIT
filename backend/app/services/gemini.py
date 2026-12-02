@@ -20,7 +20,7 @@ def generate_tutor_response(
         raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
 
     client = _client(api_key)
-    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     context = f"Learner context: {learner_context}\n" if learner_context else ""
     topic = f"Subject focus: {subject}\n" if subject else ""
     references = (
@@ -56,7 +56,7 @@ def generate_reasoning_feedback(question: str, expected_explanation: str | None,
         f"Question: {question}\nAnswer-key result: {status}\nSource explanation: {explanation}\nLearner reasoning: {reasoning}"
     )
     client = _client(api_key)
-    result = client.models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), contents=prompt)
+    result = client.models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), contents=prompt)
     response = (result.text or "").strip()
     if not response:
         raise RuntimeError("Gemini returned an empty response.")
@@ -73,7 +73,7 @@ def generate_question_explanation(question: str, question_type: str, options: li
         f"Question type: {question_type}\nQuestion: {question}\nOptions: {options}\nVerified answer key: {answer}"
     )
     result = _client(api_key).models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         contents=prompt,
     )
     response = (result.text or "").strip()

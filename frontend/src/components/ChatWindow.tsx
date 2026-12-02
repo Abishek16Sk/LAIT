@@ -1,8 +1,13 @@
 import { useState } from 'react'
 import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle, Volume2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
 import ChatInput from './ChatInput'
 import { askTutor } from '../services/api'
+import type { LearnerProfile } from '../types/lait'
 
 type ChatMessage = {
   role: 'user' | 'assistant'
@@ -13,9 +18,14 @@ type ChatMessage = {
 type ChatWindowProps = {
   page: string
   onNavigate: (page: string) => void
+  profile: LearnerProfile
 }
 
-export default function ChatWindow({ page, onNavigate }: ChatWindowProps) {
+function renderableMath(text: string) {
+  return text.replace(/\[latex\]([\s\S]*?)\[\/latex\]/gi, (_match, formula: string) => `$${formula}$`)
+}
+
+export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -26,7 +36,8 @@ export default function ChatWindow({ page, onNavigate }: ChatWindowProps) {
     setSending(true)
     setError('')
     try {
-      const response = await askTutor(message)
+      const learnerContext = `Learner's strongest subject: ${profile.strongest_subject}. Current focus: ${profile.focus_subject}. Preferred style: ${profile.preferred_learning_style}. Weekly study target: ${profile.weekly_study_hours} hours.`
+      const response = await askTutor(message, profile.focus_subject, learnerContext)
       setMessages((previous) => [...previous, { role: 'assistant', text: response.response, sources: response.sources }])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'LAIT could not reach Gemini.')
@@ -72,7 +83,9 @@ export default function ChatWindow({ page, onNavigate }: ChatWindowProps) {
           <div className="message-avatar">{message.role === 'assistant' ? <BrainCircuit size={18} /> : 'A'}</div>
           <div className="message-content">
             <strong>{message.role === 'assistant' ? 'LAIT · Gemini' : 'You'}</strong>
-            <p>{message.text}</p>
+            <div className="markdown-body">
+              <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>{renderableMath(message.text)}</ReactMarkdown>
+            </div>
             {message.role === 'assistant' && <button className="speak-response" onClick={() => {
               window.speechSynthesis?.cancel()
               if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(message.text))

@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.api.progress import router as progress_router
+from app.api.personalization import router as personalization_router
 from app.api.questions import router as questions_router
 from app.api.tutor import router as tutor_router
 from app.core.database import engine
@@ -30,6 +31,7 @@ app.add_middleware(
 
 app.include_router(questions_router)
 app.include_router(progress_router)
+app.include_router(personalization_router)
 app.include_router(tutor_router)
 
 

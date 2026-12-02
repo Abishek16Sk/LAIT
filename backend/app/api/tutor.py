@@ -6,6 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.questions import get_db
+from app.core.auth import get_current_user
 from app.models.question import Attempt, Question
 from app.services.gemini import generate_question_explanation, generate_reasoning_feedback, generate_tutor_response
 from app.services.retrieval import retrieve_reference_context
@@ -70,15 +71,23 @@ def retrieve_question_context(db: Session, message: str, subject: str | None) ->
 
 def gemini_error_detail(error: Exception) -> str:
     message = str(error).lower()
-    if "resource_exhausted" in message or "402" in message or "prepayment credits" in message:
+    if "402" in message or "prepayment credits" in message or "credits are depleted" in message:
         return "Gemini API credits are exhausted. Add API billing or credits in Google AI Studio, then retry."
+    if "resource_exhausted" in message or "429" in message or "quota" in message:
+        return "Gemini free-tier quota is temporarily unavailable. Check the project limits or retry later."
+    if "503" in message or "unavailable" in message:
+        return "Gemini is temporarily busy. Retry in a moment."
     if "api_key_invalid" in message or "invalid api key" in message:
         return "Gemini rejected the configured API key. Replace GEMINI_API_KEY with an active key."
     return "Gemini could not complete this request. Check the server's Gemini API configuration and quota."
 
 
 @router.post("/chat")
-def tutor_chat(request: TutorMessage, db: Session = Depends(get_db)):
+def tutor_chat(
+    request: TutorMessage,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     reference_context, reference_sources = retrieve_reference_context(request.message)
     question_context, question_sources = retrieve_question_context(db, request.message, request.subject)
     contexts = [context for context in (reference_context, question_context) if context]
@@ -99,7 +108,13 @@ def tutor_chat(request: TutorMessage, db: Session = Depends(get_db)):
 
 
 @router.post("/answer-feedback")
-def answer_feedback(request: ReasoningFeedbackRequest, db: Session = Depends(get_db)):
+def answer_feedback(
+    request: ReasoningFeedbackRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if request.learner_id != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Learner identity does not match the signed-in user.")
     question = db.get(Question, request.question_id)
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
@@ -125,7 +140,13 @@ def answer_feedback(request: ReasoningFeedbackRequest, db: Session = Depends(get
 
 
 @router.post("/question-explanation")
-def question_explanation(request: QuestionExplanationRequest, db: Session = Depends(get_db)):
+def question_explanation(
+    request: QuestionExplanationRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if request.learner_id != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Learner identity does not match the signed-in user.")
     question = db.get(Question, request.question_id)
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")

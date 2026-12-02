@@ -9,6 +9,7 @@ import {
   Settings,
   PanelLeftClose,
   GraduationCap,
+  LogOut,
 } from 'lucide-react'
 
 type SidebarProps = {
@@ -16,9 +17,12 @@ type SidebarProps = {
   onNavigate: (page: string) => void
   collapsed: boolean
   onToggle: () => void
+  displayName: string
+  email: string
+  onSignOut: () => void
 }
 
-export default function Sidebar({ active, onNavigate, collapsed, onToggle }: SidebarProps) {
+export default function Sidebar({ active, onNavigate, collapsed, onToggle, displayName, email, onSignOut }: SidebarProps) {
   const items = [
     { name: 'My Learning', icon: BookOpen },
     { name: 'Practice Questions', icon: GraduationCap },
@@ -73,9 +77,13 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
           <Settings size={19} />
           {!collapsed && <span>Settings</span>}
         </button>
+        <button className="nav-item sign-out-item" onClick={onSignOut} title="Sign out">
+          <LogOut size={19} />
+          {!collapsed && <span>Sign out</span>}
+        </button>
         <div className="profile-card">
-          <div className="avatar">A</div>
-          {!collapsed && <div className="profile-info"><strong>Learner</strong><span>GATE DA Preparation</span></div>}
+          <div className="avatar">{displayName.charAt(0).toUpperCase()}</div>
+          {!collapsed && <div className="profile-info"><strong>{displayName}</strong><span>{email}</span></div>}
         </div>
       </div>
     </aside>
