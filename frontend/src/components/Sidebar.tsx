@@ -34,7 +34,7 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle, displ
     <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <div className="sidebar-brand">
         <div className="brand-icon"><BrainCircuit size={23} /></div>
-        {!collapsed && <div className="brand-text"><strong>LAIT</strong><span>AI Learning Companion</span></div>}
+        {!collapsed && <div className="brand-text"><strong>LAIT</strong></div>}
         <button className="icon-button sidebar-toggle" onClick={onToggle} aria-label="Toggle sidebar">
           {collapsed ? <PanelLeftClose size={19} /> : <PanelLeftClose size={19} />}
         </button>

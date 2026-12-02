@@ -100,7 +100,7 @@ export default function PracticePanel({ onAttempt }: { onAttempt: () => void }) 
       const response = await requestReasoningFeedback(question.id, reasoning.trim())
       setFeedback(response.feedback)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not get Gemini feedback.')
+      setError(cause instanceof Error ? cause.message : 'LAIT could not prepare feedback.')
     } finally {
       setFeedbackLoading(false)
     }
@@ -174,7 +174,7 @@ export default function PracticePanel({ onAttempt }: { onAttempt: () => void }) 
         </div>}
 
         <label className="reasoning-input">
-          <span>Your reasoning <small>(optional; Gemini can give learning feedback)</small></span>
+          <span>Your reasoning <small>(optional; LAIT can give learning feedback)</small></span>
           <textarea value={reasoning} onChange={(event) => setReasoning(event.target.value)} maxLength={4000} placeholder="Write a few steps or explain how you approached it…" disabled={!!result} />
         </label>
 
@@ -184,12 +184,12 @@ export default function PracticePanel({ onAttempt }: { onAttempt: () => void }) 
           {result.explanation && <p className="answer-explanation"><MathText text={result.explanation} /></p>}
           {!result.explanation && <button className="secondary-action" onClick={handleGeneratedExplanation} disabled={feedbackLoading}>
             {feedbackLoading ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}
-            Generate an explanation with Gemini
+            Generate an explanation with LAIT
           </button>}
-          {generatedExplanation && <p className="answer-explanation"><b>Gemini explanation:</b> {generatedExplanation}</p>}
+          {generatedExplanation && <p className="answer-explanation"><b>LAIT explanation:</b> {generatedExplanation}</p>}
           {reasoning.trim() && <button className="secondary-action" onClick={handleFeedback} disabled={feedbackLoading}>
             {feedbackLoading ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}
-            Ask Gemini for reasoning feedback
+            Ask LAIT for reasoning feedback
           </button>}
           {feedback && <p className="gemini-feedback">{feedback}</p>}
         </div>}

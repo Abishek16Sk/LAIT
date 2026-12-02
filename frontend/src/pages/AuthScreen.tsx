@@ -42,7 +42,7 @@ export default function AuthScreen({ initialError = '' }: { initialError?: strin
 
   return <main className="auth-page">
     <section className="auth-card">
-      <div className="auth-brand"><span><BrainCircuit size={24} /></span><div><strong>LAIT</strong><small>AI Learning Companion</small></div></div>
+      <div className="auth-brand"><span><BrainCircuit size={24} /></span><div><strong>LAIT</strong><small>GATE DA tutor</small></div></div>
       <span className="header-eyebrow">GATE DA PERSONAL LEARNING</span>
       <h1>{authConfigured ? (mode === 'signin' ? 'Welcome back' : 'Create your learner account') : 'Finish Supabase Auth setup'}</h1>
       {!authConfigured ? <div className="auth-setup-note">

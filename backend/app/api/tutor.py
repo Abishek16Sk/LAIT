@@ -72,14 +72,14 @@ def retrieve_question_context(db: Session, message: str, subject: str | None) ->
 def gemini_error_detail(error: Exception) -> str:
     message = str(error).lower()
     if "402" in message or "prepayment credits" in message or "credits are depleted" in message:
-        return "Gemini API credits are exhausted. Add API billing or credits in Google AI Studio, then retry."
+        return "LAIT's tutor service has no API credits available. Check the model API account, then retry."
     if "resource_exhausted" in message or "429" in message or "quota" in message:
-        return "Gemini free-tier quota is temporarily unavailable. Check the project limits or retry later."
+        return "LAIT's tutor is temporarily out of quota. Check the model API limits or retry later."
     if "503" in message or "unavailable" in message:
-        return "Gemini is temporarily busy. Retry in a moment."
+        return "LAIT's tutor is temporarily busy. Retry in a moment."
     if "api_key_invalid" in message or "invalid api key" in message:
-        return "Gemini rejected the configured API key. Replace GEMINI_API_KEY with an active key."
-    return "Gemini could not complete this request. Check the server's Gemini API configuration and quota."
+        return "LAIT's tutor configuration needs an active model API key."
+    return "LAIT could not complete this request. Check the tutor service configuration and quota."
 
 
 @router.post("/chat")

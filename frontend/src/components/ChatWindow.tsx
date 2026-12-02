@@ -40,7 +40,7 @@ export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProp
       const response = await askTutor(message, profile.focus_subject, learnerContext)
       setMessages((previous) => [...previous, { role: 'assistant', text: response.response, sources: response.sources }])
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'LAIT could not reach Gemini.')
+      setError(cause instanceof Error ? cause.message : 'LAIT tutor is unavailable.')
     } finally {
       setSending(false)
     }
@@ -58,7 +58,7 @@ export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProp
         <span className="header-eyebrow">YOUR PERSONAL LEARNING SPACE</span>
         <h2>{page === 'New Chat' ? 'New conversation' : page}</h2>
       </div>
-      <div className="online-status"><span /> Gemini · LAIT question retrieval</div>
+      <div className="online-status"><span /> LAIT tutor</div>
     </header>
 
     <div className="conversation-area">
@@ -82,7 +82,7 @@ export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProp
         {messages.map((message, index) => <div className={`message-row ${message.role === 'assistant' ? 'assistant-message' : ''}`} key={`${message.role}-${index}`}>
           <div className="message-avatar">{message.role === 'assistant' ? <BrainCircuit size={18} /> : 'A'}</div>
           <div className="message-content">
-            <strong>{message.role === 'assistant' ? 'LAIT · Gemini' : 'You'}</strong>
+            <strong>{message.role === 'assistant' ? 'LAIT' : 'You'}</strong>
             <div className="markdown-body">
               <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>{renderableMath(message.text)}</ReactMarkdown>
             </div>
@@ -98,7 +98,7 @@ export default function ChatWindow({ page, onNavigate, profile }: ChatWindowProp
             </div>}
           </div>
         </div>)}
-        {sending && <div className="assistant-placeholder"><LoaderCircle className="spin" size={19} /><span>Gemini is thinking…</span></div>}
+        {sending && <div className="assistant-placeholder"><LoaderCircle className="spin" size={19} /><span>Thinking…</span></div>}
       </div>}
       {error && <div className="chat-error" role="alert">{error}</div>}
     </div>

@@ -54,7 +54,7 @@ export default function LearningPlanPanel({ profile, onEdit, onProfileChange }: 
 
   return <main className="plan-page">
     <header className="plan-heading">
-      <div><span className="header-eyebrow">YOUR ADAPTIVE STUDY PLAN</span><h1>My learning</h1><p>Plans adjust as your question accuracy changes.</p></div>
+      <div><span className="header-eyebrow">LAIT · LEARNER ADAPTIVE AI TUTOR</span><h1>My learning</h1><p>Personalized study plans for GATE Data Science and AI.</p></div>
       <button className="secondary-action" onClick={onEdit}><Pencil size={15} /> Edit preferences</button>
     </header>
     {error && <div className="practice-error" role="alert">{error}</div>}
