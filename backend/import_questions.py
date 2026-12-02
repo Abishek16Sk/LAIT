@@ -1,4 +1,5 @@
 import json
+import html
 import os
 import re
 from urllib.error import HTTPError, URLError
@@ -11,11 +12,11 @@ from app.core.database import SessionLocal
 from app.models.question import Question
 
 DEFAULT_SUBJECTS = [
-    {"name": "Probability and Statistics", "slug": "probability-statistics"},
+    {"name": "Probability and Statistics", "slug": "probability-and-statistics"},
     {"name": "Linear Algebra", "slug": "linear-algebra"},
-    {"name": "Calculus and Optimization", "slug": "calculus-optimization"},
-    {"name": "Programming, Data Structures and Algorithms", "slug": "programming-data-structures-algorithms"},
-    {"name": "Database Management and Warehousing", "slug": "database-management-warehousing"},
+    {"name": "Calculus and Optimization", "slug": "calculus-and-optimization"},
+    {"name": "Programming, Data Structures and Algorithms", "slugs": ["programming-in-python", "data-structures", "algorithms"]},
+    {"name": "Database Management and Warehousing", "slug": "database-management-and-warehousing"},
     {"name": "Machine Learning and Artificial Intelligence", "slugs": ["machine-learning", "artificial-intelligence"]},
 ]
 BASE_URL = os.getenv("QUESTION_SOURCE_BASE_URL", "https://practicepaper.in/gate-da").rstrip("/")
@@ -66,6 +67,18 @@ def _number(value, field: str) -> float:
     if result != result or result in (float("inf"), float("-inf")):
         raise ValueError(f"{field} must be finite")
     return result
+
+
+def clean_explanation(value) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    explanation = html.unescape(value)
+    explanation = re.sub(r"(?i)<\s*br\s*/?\s*>", "\n", explanation)
+    explanation = re.sub(r"(?i)</\s*(p|div|li|h[1-6])\s*>", "\n", explanation)
+    explanation = re.sub(r"<[^>]*>", " ", explanation)
+    explanation = re.sub(r"[ \t]+\n", "\n", explanation)
+    explanation = re.sub(r"\n{3,}", "\n\n", explanation)
+    return explanation.strip()
 
 
 def normalize_question(raw: dict, subject: str, source_url: str | None = None, source_slug: str | None = None) -> dict:
@@ -133,7 +146,7 @@ def normalize_question(raw: dict, subject: str, source_url: str | None = None, s
         "question_text": question_text,
         "options": options,
         "correct_answer": answer,
-        "explanation": raw.get("solution") or raw.get("explanation"),
+        "explanation": clean_explanation(raw.get("solution") or raw.get("explanation")),
         "source_url": raw.get("url") or source_url,
         "year": raw.get("year"),
         "difficulty": raw.get("difficulty"),

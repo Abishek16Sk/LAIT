@@ -38,7 +38,7 @@ export function fetchProgress() {
 }
 
 export function askTutor(message: string, subject?: string, learnerContext?: string) {
-  return request<{ response: string; provider: string }>('/api/tutor/chat', {
+  return request<{ response: string; provider: string; sources: Array<{ label: string; url: string | null }> }>('/api/tutor/chat', {
     method: 'POST',
     body: JSON.stringify({ message, subject, learner_context: learnerContext }),
   })

@@ -1,11 +1,14 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.questions import get_db
 from app.models.question import Attempt, Question
 from app.services.gemini import generate_question_explanation, generate_reasoning_feedback, generate_tutor_response
+from app.services.retrieval import retrieve_reference_context
 
 router = APIRouter(prefix="/api/tutor", tags=["Tutor"])
 
@@ -27,15 +30,72 @@ class QuestionExplanationRequest(BaseModel):
     learner_id: str = Field(min_length=8, max_length=80)
 
 
+def retrieve_question_context(db: Session, message: str, subject: str | None) -> tuple[str | None, list[dict]]:
+    terms = list(dict.fromkeys(word.lower() for word in re.findall(r"[a-zA-Z0-9]{3,}", message)))[:8]
+    filters = [Question.question_text.ilike(f"%{term}%") for term in terms]
+    filters.extend(Question.topic.ilike(f"%{term}%") for term in terms)
+    if subject:
+        filters.append(Question.subject.ilike(f"%{subject}%"))
+    if not filters:
+        return None, []
+    candidates = db.scalars(select(Question).where(or_(*filters)).limit(250)).all()
+    ranked = []
+    for question in candidates:
+        searchable = " ".join((question.question_text, question.topic or "", question.explanation or "")).lower()
+        score = sum(1 for term in terms if term in searchable)
+        if subject and subject.lower() in question.subject.lower():
+            score += 2
+        if score:
+            ranked.append((score, question))
+    ranked.sort(key=lambda item: (-item[0], item[1].id))
+    selected = [question for _, question in ranked[:5]]
+    if not selected:
+        return None, []
+    sections = []
+    sources = []
+    for question in selected:
+        answer = question.correct_answer
+        sections.append(
+            f"Subject: {question.subject}; topic: {question.topic or 'unspecified'}; "
+            f"question {question.question_number} ({question.question_type})\n"
+            f"Question: {question.question_text}\nVerified answer key: {answer}\n"
+            f"Source explanation: {question.explanation or 'Not provided'}"
+        )
+        sources.append({
+            "label": f"{question.subject} · Q{question.question_number}",
+            "url": question.source_url,
+        })
+    return "\n\n".join(sections), sources
+
+
+def gemini_error_detail(error: Exception) -> str:
+    message = str(error).lower()
+    if "resource_exhausted" in message or "402" in message or "prepayment credits" in message:
+        return "Gemini API credits are exhausted. Add API billing or credits in Google AI Studio, then retry."
+    if "api_key_invalid" in message or "invalid api key" in message:
+        return "Gemini rejected the configured API key. Replace GEMINI_API_KEY with an active key."
+    return "Gemini could not complete this request. Check the server's Gemini API configuration and quota."
+
+
 @router.post("/chat")
-def tutor_chat(request: TutorMessage):
+def tutor_chat(request: TutorMessage, db: Session = Depends(get_db)):
+    reference_context, reference_sources = retrieve_reference_context(request.message)
+    question_context, question_sources = retrieve_question_context(db, request.message, request.subject)
+    contexts = [context for context in (reference_context, question_context) if context]
+    retrieved_context = "\n\n".join(contexts) or None
+    sources = reference_sources + question_sources
     try:
-        response = generate_tutor_response(request.message, request.subject, request.learner_context)
+        response = generate_tutor_response(
+            request.message,
+            request.subject,
+            request.learner_context,
+            retrieved_context,
+        )
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
-        raise HTTPException(status_code=502, detail="Gemini could not complete this request.") from error
-    return {"response": response, "provider": "gemini"}
+        raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
+    return {"response": response, "provider": "gemini", "sources": sources, "retrieval": "reference_and_question_bank"}
 
 
 @router.post("/answer-feedback")
@@ -60,7 +120,7 @@ def answer_feedback(request: ReasoningFeedbackRequest, db: Session = Depends(get
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
-        raise HTTPException(status_code=502, detail="Gemini could not complete this request.") from error
+        raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
     return {"feedback": feedback, "provider": "gemini", "is_correct": attempt.is_correct, "score": attempt.score}
 
 
@@ -86,5 +146,5 @@ def question_explanation(request: QuestionExplanationRequest, db: Session = Depe
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
-        raise HTTPException(status_code=502, detail="Gemini could not complete this request.") from error
+        raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
     return {"explanation": explanation, "provider": "gemini"}

@@ -1,10 +1,14 @@
 import { useState } from 'react'
-import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle } from 'lucide-react'
+import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle, Volume2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import ChatInput from './ChatInput'
 import { askTutor } from '../services/api'
 
-type ChatMessage = { role: 'user' | 'assistant'; text: string }
+type ChatMessage = {
+  role: 'user' | 'assistant'
+  text: string
+  sources?: Array<{ label: string; url: string | null }>
+}
 
 type ChatWindowProps = {
   page: string
@@ -23,7 +27,7 @@ export default function ChatWindow({ page, onNavigate }: ChatWindowProps) {
     setError('')
     try {
       const response = await askTutor(message)
-      setMessages((previous) => [...previous, { role: 'assistant', text: response.response }])
+      setMessages((previous) => [...previous, { role: 'assistant', text: response.response, sources: response.sources }])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'LAIT could not reach Gemini.')
     } finally {
@@ -43,7 +47,7 @@ export default function ChatWindow({ page, onNavigate }: ChatWindowProps) {
         <span className="header-eyebrow">YOUR PERSONAL LEARNING SPACE</span>
         <h2>{page === 'New Chat' ? 'New conversation' : page}</h2>
       </div>
-      <div className="online-status"><span /> Gemini tutor</div>
+      <div className="online-status"><span /> Gemini · LAIT question retrieval</div>
     </header>
 
     <div className="conversation-area">
@@ -69,6 +73,16 @@ export default function ChatWindow({ page, onNavigate }: ChatWindowProps) {
           <div className="message-content">
             <strong>{message.role === 'assistant' ? 'LAIT · Gemini' : 'You'}</strong>
             <p>{message.text}</p>
+            {message.role === 'assistant' && <button className="speak-response" onClick={() => {
+              window.speechSynthesis?.cancel()
+              if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(message.text))
+            }} aria-label="Read response aloud"><Volume2 size={15} /> Read aloud</button>}
+            {message.sources && message.sources.length > 0 && <div className="retrieved-sources">
+              <span>Study references</span>
+              {message.sources.map((source, sourceIndex) => <a key={`${source.label}-${sourceIndex}`} href={source.url || undefined} target={source.url ? '_blank' : undefined} rel="noreferrer">
+                {source.label}
+              </a>)}
+            </div>}
           </div>
         </div>)}
         {sending && <div className="assistant-placeholder"><LoaderCircle className="spin" size={19} /><span>Gemini is thinking…</span></div>}

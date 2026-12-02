@@ -31,7 +31,7 @@ Open the Vite URL shown in the terminal. The development proxy sends `/api` requ
 
 The importer reads the `pp-quiz-data` JSON embedded in PracticePaper subject pages. It validates MCQ, MSQ and NAT answer fields, options, ranges, and marks before opening the database transaction. It imports all configured pages and upserts questions using a source-page key plus the source question ID.
 
-The six default subject slugs are listed in `backend/.env.example`. Machine Learning and Artificial Intelligence combine two source slugs under one subject. Confirm those routes against the current PracticePaper pages before the first full import; the site could not be reached from the development environment. Override them with `QUESTION_SUBJECTS` as a JSON list of `{ "name": "...", "slug": "..." }` objects or `{ "name": "...", "slugs": ["...", "..."] }` objects. `QUESTION_MAX_PAGES` sets the per-slug pagination ceiling. Never use Gemini to infer or replace an official answer key.
+The six default subject groups use the current PracticePaper routes listed in `backend/.env.example`. Programming, data structures and algorithms are combined under one group; Machine Learning and Artificial Intelligence are combined under another. Override them with `QUESTION_SUBJECTS` as a JSON list of `{ "name": "...", "slug": "..." }` objects or `{ "name": "...", "slugs": ["...", "..."] }` objects. `QUESTION_MAX_PAGES` sets the per-slug pagination ceiling. Never use Gemini to infer or replace an official answer key.
 
 ```powershell
 cd backend
@@ -46,7 +46,7 @@ MCQ, MSQ and NAT correctness is determined by the imported answer key. Correct a
 
 The demo identifies a learner with a random browser-local ID. It does not provide account registration or authentication. Learner IDs are not an access-control mechanism and the MVP should be used with demo data until authentication is added.
 
-Gemini can explain a topic and comment on submitted reasoning, but it does not determine objective correctness or numeric scores. The Gemini Developer API needs its own API key and quota; a consumer Gemini subscription alone does not configure the API. Set `GEMINI_API_KEY` on the server. `GEMINI_MODEL` can select a model available to that API key.
+Gemini can explain a topic, answer tutor prompts using retrieved study context, and comment on submitted reasoning, but it does not determine objective correctness or numeric scores. The Gemini Developer API needs its own API key, available quota, and billing where required; a consumer Gemini subscription alone does not configure the API. Set `GEMINI_API_KEY` on the server. `GEMINI_MODEL` can select a model available to that API key.
 
 ## Database setup and schema
 
@@ -70,6 +70,6 @@ npm run build
 
 For a live end-to-end check, initialize the schema, start the backend and frontend, confirm `/health`, load a subject, submit one MCQ, MSQ and NAT answer, confirm the saved attempts and progress, then test Gemini chat and reasoning feedback with a configured API key.
 
-## Scope notes
+## Tutor retrieval and voice
 
-The current LAIT application folder did not include a working RAG or speech integration. The sibling reference prototypes are separate apps, not production-ready LAIT services. This MVP keeps the existing dashboard and backend layout and does not claim RAG or voice support. Gemini chat in this version is not grounded in a retrieved course corpus.
+Tutor chat retrieves relevant passages from the adapted Machine Learning and Python reference material in `backend/knowledge` and relevant imported question/explanation rows from Supabase before calling Gemini. Retrieval is lightweight lexical ranking, not the sibling prototype's Chroma vector database. The chat displays retrieved source labels. Browser speech recognition can fill the chat composer, and browser speech synthesis can read tutor replies aloud; speech support depends on the browser and microphone permission.

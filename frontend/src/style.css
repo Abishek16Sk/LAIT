@@ -429,6 +429,37 @@ button {
   padding: 10px;
 }
 
+.speak-response {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  color: #9db8e6;
+  background: #141c2b;
+  border: 1px solid #29354a;
+  border-radius: 7px;
+  font-size: 10px;
+}
+
+.retrieved-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  color: #8494ac;
+  font-size: 10px;
+}
+
+.retrieved-sources a {
+  padding: 4px 7px;
+  color: #a6c4ff;
+  background: #121e30;
+  border: 1px solid #29354a;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
 .message-list {
   width: 100%;
   max-width: 750px;
