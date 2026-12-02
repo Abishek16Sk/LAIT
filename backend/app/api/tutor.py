@@ -38,11 +38,14 @@ class QuestionExplanationRequest(BaseModel):
 
 
 def retrieve_question_context(db: Session, message: str, subject: str | None) -> tuple[str | None, list[dict]]:
-    terms = list(dict.fromkeys(word.lower() for word in re.findall(r"[a-zA-Z0-9]{3,}", message)))[:8]
+    stop_words = {"about", "after", "again", "also", "because", "could", "does", "explain", "from", "have", "into", "just", "like", "more", "most", "please", "show", "some", "that", "them", "then", "there", "these", "they", "this", "what", "when", "where", "which", "while", "with", "would", "your"}
+    terms = list(dict.fromkeys(
+        word.lower()
+        for word in re.findall(r"[a-zA-Z0-9]{3,}", message)
+        if word.lower() not in stop_words
+    ))[:8]
     filters = [Question.question_text.ilike(f"%{term}%") for term in terms]
     filters.extend(Question.topic.ilike(f"%{term}%") for term in terms)
-    if subject:
-        filters.append(Question.subject.ilike(f"%{subject}%"))
     if not filters:
         return None, []
     candidates = db.scalars(select(Question).where(or_(*filters)).limit(250)).all()
@@ -50,12 +53,10 @@ def retrieve_question_context(db: Session, message: str, subject: str | None) ->
     for question in candidates:
         searchable = " ".join((question.question_text, question.topic or "", question.explanation or "")).lower()
         score = sum(1 for term in terms if term in searchable)
-        if subject and subject.lower() in question.subject.lower():
-            score += 2
         if score:
             ranked.append((score, question))
     ranked.sort(key=lambda item: (-item[0], item[1].id))
-    selected = [question for _, question in ranked[:5]]
+    selected = [question for score, question in ranked if score >= 2][:3]
     if not selected:
         return None, []
     sections = []
@@ -125,6 +126,16 @@ def tutor_chat(
         if saved_user_message is None:
             raise HTTPException(status_code=422, detail="The saved chat message could not be verified.")
     else:
+        saved_user_message = db.scalar(
+            select(ChatMessage).where(
+                ChatMessage.conversation_id == conversation.id,
+                ChatMessage.user_id == current_user["id"],
+                ChatMessage.role == "user",
+                ChatMessage.content == request.message,
+            ).order_by(ChatMessage.id.desc())
+        )
+        if saved_user_message is not None:
+            raise HTTPException(status_code=409, detail="This message is already saved. Start a new message and retry.")
         db.add(ChatMessage(
             conversation_id=conversation.id,
             user_id=current_user["id"],
@@ -142,7 +153,7 @@ def tutor_chat(
     try:
         response = generate_tutor_response(
             request.message,
-            request.subject,
+            None,
             request.learner_context,
             retrieved_context,
         )

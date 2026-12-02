@@ -12,6 +12,14 @@ STOP_WORDS = {
 }
 
 
+def _query_terms(query: str) -> set[str]:
+    return {
+        term.lower()
+        for term in re.findall(r"[a-zA-Z0-9]{3,}", query)
+        if term.lower() not in STOP_WORDS
+    }
+
+
 def retrieve_chat_memory(
     db: Session,
     user_id: str,
@@ -19,11 +27,7 @@ def retrieve_chat_memory(
     query: str,
     exclude_message_id: int | None = None,
 ) -> tuple[str | None, list[dict]]:
-    terms = {
-        term.lower()
-        for term in re.findall(r"[a-zA-Z0-9]{3,}", query)
-        if term.lower() not in STOP_WORDS
-    }
+    terms = _query_terms(query)
     recent_rows = db.scalars(
         select(ChatMessage)
         .where(
@@ -53,7 +57,7 @@ def retrieve_chat_memory(
         if score:
             ranked.append((score, item.created_at, item, title))
     ranked.sort(key=lambda row: (-row[0], -row[1].timestamp()))
-    relevant = ranked[:4]
+    relevant = [row for row in ranked if row[0] >= 2][:4]
     if not recent_rows and not relevant:
         return None, []
 

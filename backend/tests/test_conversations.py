@@ -7,9 +7,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.conversations import ConversationInput, create_conversation, get_conversation_messages, list_conversations
-from app.api.tutor import TutorMessage, tutor_chat
+from app.api.tutor import TutorMessage, retrieve_question_context, tutor_chat
 from app.core.database import Base
 from app.models.conversation import ChatMessage, Conversation
+from app.models.question import Question
 
 
 class ConversationWorkflowTests(unittest.TestCase):
@@ -65,6 +66,36 @@ class ConversationWorkflowTests(unittest.TestCase):
             get_conversation_messages(created["conversation"]["id"], self.session, {"id": "different-learner"})
         self.assertEqual(error.exception.status_code, 404)
         self.assertEqual(self.session.query(Conversation).count(), 1)
+        self.assertEqual(self.session.query(ChatMessage).count(), 1)
+
+    def test_subject_profile_does_not_inject_unrelated_question_context(self):
+        self.session.add_all([
+            Question(
+                source_id=1, source_key="prob-question", subject="Probability and Statistics", topic="Binomial distribution",
+                question_number=1, question_type="MCQ", marks=1, negative_marks=0.25,
+                question_text="A binomial random variable has success probability p. Find its mean.",
+                options=["np", "n/p"], correct_answer={"index": 0}, explanation="The mean is np.",
+            ),
+            Question(
+                source_id=1, source_key="linear-question", subject="Linear Algebra", topic="Eigenvalues",
+                question_number=2, question_type="MCQ", marks=1, negative_marks=0.25,
+                question_text="Find the eigenvalues of a diagonal matrix.", options=["diagonal entries"],
+                correct_answer={"index": 0}, explanation="They are the diagonal entries.",
+            ),
+        ])
+        self.session.commit()
+        context, sources = retrieve_question_context(self.session, "Explain PCA", "Probability and Statistics")
+        self.assertIsNone(context)
+        self.assertEqual(sources, [])
+
+    def test_duplicate_first_user_message_is_not_saved_twice(self):
+        created = create_conversation(ConversationInput(first_message="Explain PCA"), self.session, self.user)
+        with patch("app.api.tutor.retrieve_reference_context", return_value=(None, [])), patch(
+            "app.api.tutor.retrieve_question_context", return_value=(None, [])
+        ), patch("app.api.tutor.generate_tutor_response", return_value="PCA finds high-variance directions."):
+            with self.assertRaises(HTTPException) as error:
+                tutor_chat(TutorMessage(message="Explain PCA", conversation_id=created["conversation"]["id"]), self.session, self.user)
+        self.assertEqual(error.exception.status_code, 409)
         self.assertEqual(self.session.query(ChatMessage).count(), 1)
 
 

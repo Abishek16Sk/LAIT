@@ -78,7 +78,7 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
         onConversationUpdate(created.conversation)
       }
       const learnerContext = `Learner's strongest subject: ${profile.strongest_subject}. Current focus: ${profile.focus_subject}. Preferred style: ${profile.preferred_learning_style}. Weekly study target: ${profile.weekly_study_hours} hours.`
-      const response = await askTutor(message, profile.focus_subject, learnerContext, targetConversationId, userMessageId)
+      const response = await askTutor(message, undefined, learnerContext, targetConversationId, userMessageId)
       setMessages((previous) => [...previous, { role: 'assistant', text: response.response, sources: response.sources }])
       onConversationUpdate(response.conversation)
       return response.response
