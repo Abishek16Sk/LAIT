@@ -1,0 +1,75 @@
+# LAIT
+
+Learner-Adaptive AI Tutor for GATE Data Science and AI. The MVP connects the React dashboard to a FastAPI service, stores questions and attempts in Supabase PostgreSQL, uses answer-key-based objective scoring, and uses Gemini for tutoring and optional reasoning feedback.
+
+## Local setup
+
+1. Install Python 3.11 or newer and Node.js 22 or newer.
+2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`. Add a Gemini API key to enable tutoring.
+3. From `backend`, install dependencies, initialize the database, and start the API.
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python create_tables.py
+uvicorn app.main:app --reload
+```
+
+4. In a second terminal, install the frontend dependencies and start Vite.
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the Vite URL shown in the terminal. The development proxy sends `/api` requests to `http://localhost:8000`.
+
+## Question import
+
+The importer reads the `pp-quiz-data` JSON embedded in PracticePaper subject pages. It validates MCQ, MSQ and NAT answer fields, options, ranges, and marks before opening the database transaction. It imports all configured pages and upserts questions using a source-page key plus the source question ID.
+
+The six default subject slugs are listed in `backend/.env.example`. Machine Learning and Artificial Intelligence combine two source slugs under one subject. Confirm those routes against the current PracticePaper pages before the first full import; the site could not be reached from the development environment. Override them with `QUESTION_SUBJECTS` as a JSON list of `{ "name": "...", "slug": "..." }` objects or `{ "name": "...", "slugs": ["...", "..."] }` objects. `QUESTION_MAX_PAGES` sets the per-slug pagination ceiling. Never use Gemini to infer or replace an official answer key.
+
+```powershell
+cd backend
+python import_questions.py
+```
+
+Run imports only after reviewing the source rows and confirming `DATABASE_URL` points to the intended Supabase project. The import writes to that database.
+
+## Scoring and learner data
+
+MCQ, MSQ and NAT correctness is determined by the imported answer key. Correct answers earn the question's marks. Incorrect MCQ answers receive the question's stored negative marks (source value when available, otherwise one third of the question marks); incorrect MSQ and NAT answers receive zero. Attempts and optional response time are stored in the `attempts` table. Progress is aggregated by subject, and the recommendation selects an unanswered question from the learner's lowest-accuracy subject when possible.
+
+The demo identifies a learner with a random browser-local ID. It does not provide account registration or authentication. Learner IDs are not an access-control mechanism and the MVP should be used with demo data until authentication is added.
+
+Gemini can explain a topic and comment on submitted reasoning, but it does not determine objective correctness or numeric scores. The Gemini Developer API needs its own API key and quota; a consumer Gemini subscription alone does not configure the API. Set `GEMINI_API_KEY` on the server. `GEMINI_MODEL` can select a model available to that API key.
+
+## Database setup and schema
+
+Run `python create_tables.py` after configuring the Supabase connection. The command creates the question and attempt tables and applies additive question metadata/index changes. Keep the Supabase `DATABASE_URL` private and use a server-side database credential. Do not expose it to Vite or commit `.env` files.
+
+For deployment, provide `DATABASE_URL` and `GEMINI_API_KEY` as Render environment variables. The single Docker web service serves the React build and FastAPI on the same host. After setting deployment credentials, run `python create_tables.py` once in the service shell before importing questions. The `/health` endpoint checks database connectivity.
+
+## Verification
+
+```powershell
+cd backend
+python -m unittest discover -s tests -v
+python -m compileall app import_questions.py create_tables.py tests
+```
+
+```powershell
+cd frontend
+npm ci
+npm run build
+```
+
+For a live end-to-end check, initialize the schema, start the backend and frontend, confirm `/health`, load a subject, submit one MCQ, MSQ and NAT answer, confirm the saved attempts and progress, then test Gemini chat and reasoning feedback with a configured API key.
+
+## Scope notes
+
+The current LAIT application folder did not include a working RAG or speech integration. The sibling reference prototypes are separate apps, not production-ready LAIT services. This MVP keeps the existing dashboard and backend layout and does not claim RAG or voice support. Gemini chat in this version is not grounded in a retrieved course corpus.

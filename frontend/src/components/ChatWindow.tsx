@@ -1,0 +1,81 @@
+import { useState } from 'react'
+import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import ChatInput from './ChatInput'
+import { askTutor } from '../services/api'
+
+type ChatMessage = { role: 'user' | 'assistant'; text: string }
+
+type ChatWindowProps = {
+  page: string
+  onNavigate: (page: string) => void
+}
+
+export default function ChatWindow({ page, onNavigate }: ChatWindowProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+
+  const sendMessage = async (message: string) => {
+    if (sending) return
+    setMessages((previous) => [...previous, { role: 'user', text: message }])
+    setSending(true)
+    setError('')
+    try {
+      const response = await askTutor(message)
+      setMessages((previous) => [...previous, { role: 'assistant', text: response.response }])
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'LAIT could not reach Gemini.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const suggestions: Array<{ icon: LucideIcon; title: string; description: string; prompt?: string; action?: string }> = [
+    { icon: BookOpen, title: 'Study a concept', description: 'Understand difficult topics step by step', prompt: 'Help me understand a difficult GATE DA concept.' },
+    { icon: Target, title: 'Practice GATE DA', description: 'Test your knowledge with questions', action: 'Practice Questions' },
+    { icon: GraduationCap, title: 'Revise a topic', description: 'Strengthen your understanding', prompt: 'Help me revise Linear Algebra.' },
+  ]
+
+  return <main className="chat-main">
+    <header className="chat-header">
+      <div>
+        <span className="header-eyebrow">YOUR PERSONAL LEARNING SPACE</span>
+        <h2>{page === 'New Chat' ? 'New conversation' : page}</h2>
+      </div>
+      <div className="online-status"><span /> Gemini tutor</div>
+    </header>
+
+    <div className="conversation-area">
+      {messages.length === 0 ? <div className="welcome-content">
+        <div className="welcome-icon"><BrainCircuit size={36} /></div>
+        <div className="welcome-heading">
+          <span className="welcome-greeting">HELLO, LEARNER</span>
+          <h1>What shall we <span>learn today?</span></h1>
+          <p>Your learning companion for GATE DA.</p>
+        </div>
+        <div className="suggestion-grid">
+          {suggestions.map(({ icon: Icon, title, description, prompt, action }) => (
+            <button className="suggestion-card" key={title} onClick={() => action ? onNavigate(action) : prompt && void sendMessage(prompt)}>
+              <div className="suggestion-icon"><Icon size={20} /></div>
+              <strong>{title}</strong>
+              <span>{description}</span>
+            </button>
+          ))}
+        </div>
+      </div> : <div className="message-list">
+        {messages.map((message, index) => <div className={`message-row ${message.role === 'assistant' ? 'assistant-message' : ''}`} key={`${message.role}-${index}`}>
+          <div className="message-avatar">{message.role === 'assistant' ? <BrainCircuit size={18} /> : 'A'}</div>
+          <div className="message-content">
+            <strong>{message.role === 'assistant' ? 'LAIT · Gemini' : 'You'}</strong>
+            <p>{message.text}</p>
+          </div>
+        </div>)}
+        {sending && <div className="assistant-placeholder"><LoaderCircle className="spin" size={19} /><span>Gemini is thinking…</span></div>}
+      </div>}
+      {error && <div className="chat-error" role="alert">{error}</div>}
+    </div>
+
+    <ChatInput onSend={(message) => void sendMessage(message)} disabled={sending} />
+  </main>
+}

@@ -1,0 +1,60 @@
+import os
+from pathlib import Path
+
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from app.api.progress import router as progress_router
+from app.api.questions import router as questions_router
+from app.api.tutor import router as tutor_router
+from app.core.database import engine
+
+app = FastAPI(
+    title="LAIT API",
+    description="Learner-Adaptive AI Tutor for GATE DA",
+    version="0.2.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://localhost:5174"
+    ).split(",") if origin.strip()],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
+app.include_router(questions_router)
+app.include_router(progress_router)
+app.include_router(tutor_router)
+
+
+@app.get("/")
+def root():
+    index = Path(__file__).resolve().parent / "static" / "index.html"
+    if index.exists():
+        return FileResponse(index)
+    return {
+        "application": "LAIT",
+        "status": "running",
+        "version": "0.2.0"
+    }
+
+
+@app.get("/health")
+def health_check():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return {"status": "healthy", "database": "connected"}
+    except Exception:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+
+static_directory = Path(__file__).resolve().parent / "static"
+if static_directory.exists():
+    app.mount("/", StaticFiles(directory=static_directory, html=True), name="frontend")

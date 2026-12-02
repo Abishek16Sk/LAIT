@@ -1,0 +1,70 @@
+import os
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _client(api_key: str):
+    from google import genai
+
+    return genai.Client(api_key=api_key)
+
+
+def generate_tutor_response(message: str, subject: str | None = None, learner_context: str | None = None) -> str:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
+
+    client = _client(api_key)
+    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    context = f"Learner context: {learner_context}\n" if learner_context else ""
+    topic = f"Subject focus: {subject}\n" if subject else ""
+    prompt = (
+        "You are LAIT, a clear and supportive tutor for GATE Data Science and AI. "
+        "Explain concepts step by step, use correct mathematical notation, ask a short guiding question when useful, "
+        "and say when you are uncertain. Do not invent answer keys or claim to evaluate an objective GATE score.\n\n"
+        f"{topic}{context}Learner message: {message}"
+    )
+    result = client.models.generate_content(model=model, contents=prompt)
+    response = (result.text or "").strip()
+    if not response:
+        raise RuntimeError("Gemini returned an empty response.")
+    return response
+
+
+def generate_reasoning_feedback(question: str, expected_explanation: str | None, reasoning: str, is_correct: bool) -> str:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
+    status = "The learner's selected answer matches the answer key." if is_correct else "The learner's selected answer does not match the answer key."
+    explanation = expected_explanation or "No source explanation is available."
+    prompt = (
+        "Review the learner's reasoning as a supportive GATE DA tutor. The correctness statement and score are determined "
+        "by the system's answer key and must not be changed. Do not assign a numeric score. Point out one sound step, "
+        "one misconception if present, and one useful next step. If reasoning is incomplete, ask a guiding question.\n\n"
+        f"Question: {question}\nAnswer-key result: {status}\nSource explanation: {explanation}\nLearner reasoning: {reasoning}"
+    )
+    client = _client(api_key)
+    result = client.models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), contents=prompt)
+    response = (result.text or "").strip()
+    if not response:
+        raise RuntimeError("Gemini returned an empty response.")
+    return response
+
+
+def generate_question_explanation(question: str, question_type: str, options: list | None, answer: dict) -> str:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
+    prompt = (
+        "Explain the supplied verified GATE DA answer clearly and step by step. Treat the answer key as authoritative; "
+        "do not change it. If information is insufficient to derive the result, state the limitation instead of guessing.\n\n"
+        f"Question type: {question_type}\nQuestion: {question}\nOptions: {options}\nVerified answer key: {answer}"
+    )
+    result = _client(api_key).models.generate_content(
+        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+        contents=prompt,
+    )
+    response = (result.text or "").strip()
+    if not response:
+        raise RuntimeError("Gemini returned an empty response.")
+    return response

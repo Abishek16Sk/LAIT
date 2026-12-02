@@ -1,0 +1,83 @@
+
+import {
+  BrainCircuit,
+  Plus,
+  MessageSquare,
+  BookOpen,
+  ChartNoAxesCombined,
+  History,
+  Settings,
+  PanelLeftClose,
+  GraduationCap,
+} from 'lucide-react'
+
+type SidebarProps = {
+  active: string
+  onNavigate: (page: string) => void
+  collapsed: boolean
+  onToggle: () => void
+}
+
+export default function Sidebar({ active, onNavigate, collapsed, onToggle }: SidebarProps) {
+  const items = [
+    { name: 'My Learning', icon: BookOpen },
+    { name: 'Practice Questions', icon: GraduationCap },
+    { name: 'Assessments', icon: ChartNoAxesCombined },
+    { name: 'History', icon: History }
+  ]
+
+  return (
+    <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''}`}>
+      <div className="sidebar-brand">
+        <div className="brand-icon"><BrainCircuit size={23} /></div>
+        {!collapsed && <div className="brand-text"><strong>LAIT</strong><span>AI Learning Companion</span></div>}
+        <button className="icon-button sidebar-toggle" onClick={onToggle} aria-label="Toggle sidebar">
+          {collapsed ? <PanelLeftClose size={19} /> : <PanelLeftClose size={19} />}
+        </button>
+      </div>
+
+      <button className="new-chat-button" onClick={() => onNavigate('New Chat')}>
+        <Plus size={19} />
+        {!collapsed && <span>New Chat</span>}
+      </button>
+
+      <div className="sidebar-section">
+        {!collapsed && <span className="section-label">WORKSPACE</span>}
+        {items.map(({ name, icon: Icon }) => (
+          <button
+            key={name}
+            className={`nav-item ${active === name ? 'nav-active' : ''}`}
+            onClick={() => onNavigate(name)}
+            title={collapsed ? name : undefined}
+          >
+            <Icon size={19} />
+            {!collapsed && <span>{name}</span>}
+          </button>
+        ))}
+      </div>
+
+      {!collapsed && (
+        <div className="sidebar-section recent-section">
+          <span className="section-label">RECENT CONVERSATIONS</span>
+          <button className="recent-item" onClick={() => onNavigate('Linear Algebra')}>
+            <MessageSquare size={16} /> Linear Algebra
+          </button>
+          <button className="recent-item" onClick={() => onNavigate('Probability')}>
+            <MessageSquare size={16} /> Probability
+          </button>
+        </div>
+      )}
+
+      <div className="sidebar-bottom">
+        <button className="nav-item" onClick={() => onNavigate('Settings')}>
+          <Settings size={19} />
+          {!collapsed && <span>Settings</span>}
+        </button>
+        <div className="profile-card">
+          <div className="avatar">A</div>
+          {!collapsed && <div className="profile-info"><strong>Learner</strong><span>GATE DA Preparation</span></div>}
+        </div>
+      </div>
+    </aside>
+  )
+}

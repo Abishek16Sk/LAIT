@@ -1,0 +1,10 @@
+.git
+.venv
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+frontend/build-error.txt

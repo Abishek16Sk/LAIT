@@ -1,0 +1,96 @@
+from collections import defaultdict
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.questions import get_db
+from app.models.question import Attempt, Question
+
+router = APIRouter(prefix="/api/learners", tags=["Learner progress"])
+
+
+@router.get("/{learner_id}/progress")
+def learner_progress(learner_id: str, db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(Attempt, Question)
+        .join(Question, Attempt.question_id == Question.id)
+        .where(Attempt.learner_id == learner_id)
+        .order_by(Attempt.created_at.desc())
+    ).all()
+
+    by_subject = defaultdict(lambda: {"attempts": 0, "correct": 0, "score": 0.0})
+    attempted_questions = set()
+    total_score = 0.0
+    correct_count = 0
+    study_seconds = 0.0
+    for attempt, question in rows:
+        stats = by_subject[question.subject]
+        stats["attempts"] += 1
+        stats["correct"] += int(attempt.is_correct)
+        stats["score"] += attempt.score
+        attempted_questions.add(question.id)
+        total_score += attempt.score
+        correct_count += int(attempt.is_correct)
+        study_seconds += attempt.elapsed_seconds or 0
+
+    subjects = [
+        {
+            "subject": subject,
+            "attempts": stats["attempts"],
+            "correct": stats["correct"],
+            "accuracy": round(stats["correct"] / stats["attempts"] * 100, 1),
+            "score": round(stats["score"], 2),
+        }
+        for subject, stats in sorted(by_subject.items())
+    ]
+
+    recommendation_subject = None
+    if subjects:
+        recommendation_subject = min(subjects, key=lambda item: (item["accuracy"], -item["attempts"]))["subject"]
+
+    recommendation_statement = select(Question)
+    if recommendation_subject:
+        recommendation_statement = recommendation_statement.where(Question.subject == recommendation_subject)
+    unanswered = db.scalars(
+        recommendation_statement.where(Question.id.not_in(attempted_questions or {-1}))
+        .order_by(Question.question_number)
+        .limit(1)
+    ).first()
+    if unanswered is None and recommendation_subject:
+        unanswered = db.scalars(
+            select(Question)
+            .where(Question.subject == recommendation_subject)
+            .order_by(Question.question_number)
+            .limit(1)
+        ).first()
+
+    return {
+        "learner_id": learner_id,
+        "attempts": len(rows),
+        "correct": correct_count,
+        "accuracy": round(correct_count / len(rows) * 100, 1) if rows else 0,
+        "score": round(total_score, 2),
+        "study_seconds": round(study_seconds),
+        "subjects": subjects,
+        "recommendation": {
+            "subject": unanswered.subject if unanswered else recommendation_subject,
+            "question": {
+                "id": unanswered.id,
+                "question_number": unanswered.question_number,
+                "subject": unanswered.subject,
+            } if unanswered else None,
+            "reason": "Focus on your lowest-accuracy subject." if recommendation_subject else "Start a practice set to build your learner profile.",
+        },
+        "recent_attempts": [
+            {
+                "question_id": question.id,
+                "question_number": question.question_number,
+                "subject": question.subject,
+                "is_correct": attempt.is_correct,
+                "score": attempt.score,
+                "created_at": attempt.created_at,
+            }
+            for attempt, question in rows[:20]
+        ],
+    }
