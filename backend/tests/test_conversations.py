@@ -55,6 +55,7 @@ class ConversationWorkflowTests(unittest.TestCase):
         self.assertEqual(first["conversation"]["title"], first_message)
         self.assertEqual(second["conversation"]["id"], conversation_id)
         self.assertIn(first_message, generate.call_args_list[1].args[3])
+        self.assertEqual(generate.call_args_list[0].args[4]["mode"], "explain")
         saved = get_conversation_messages(conversation_id, self.session, self.user)
         self.assertEqual([item["role"] for item in saved["messages"]], ["user", "assistant", "user", "assistant"])
         self.assertEqual(saved["messages"][0]["content"], first_message)

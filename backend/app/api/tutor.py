@@ -12,8 +12,15 @@ from app.core.auth import get_current_user
 from app.models.conversation import ChatMessage, Conversation
 from app.models.question import Attempt, Question
 from app.services.chat_memory import retrieve_chat_memory
-from app.services.gemini import generate_question_explanation, generate_reasoning_feedback, generate_tutor_response
+from app.services.learner_state import build_learner_state
 from app.services.retrieval import retrieve_reference_context
+from app.services.tutor_provider import (
+    active_provider,
+    generate_question_explanation,
+    generate_reasoning_feedback,
+    generate_tutor_response,
+)
+from app.services.tutoring_policy import choose_tutoring_decision
 
 router = APIRouter(prefix="/api/tutor", tags=["Tutor"])
 
@@ -150,12 +157,21 @@ def tutor_chat(
     contexts = [context for context in (reference_context, question_context, chat_context) if context]
     retrieved_context = "\n\n".join(contexts) or None
     sources = reference_sources + question_sources + chat_sources
+    learner_state = build_learner_state(db, current_user["id"])
+    teaching_decision = choose_tutoring_decision(request.message, learner_state)
+    state_context = (
+        "LAIT learner evidence summary (attempt-based, not a diagnosis or certainty): "
+        f"{learner_state['attempt_count']} total attempts; "
+        f"possible weak topics: {', '.join(item['topic'] for item in learner_state['weak_topics']) or 'not enough evidence yet'}."
+    )
+    learner_context = "\n".join(item for item in (request.learner_context, state_context) if item)
     try:
         response = generate_tutor_response(
             request.message,
             None,
-            request.learner_context,
+            learner_context,
             retrieved_context,
+            teaching_decision,
         )
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
@@ -173,7 +189,8 @@ def tutor_chat(
     db.refresh(conversation)
     return {
         "response": response,
-        "provider": "gemini",
+        "provider": active_provider(),
+        "teaching_mode": teaching_decision["mode"],
         "sources": sources,
         "retrieval": "reference_question_bank_and_chat_history",
         "conversation": serialize_conversation(conversation),
@@ -209,7 +226,7 @@ def answer_feedback(
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
-    return {"feedback": feedback, "provider": "gemini", "is_correct": attempt.is_correct, "score": attempt.score}
+    return {"feedback": feedback, "provider": active_provider(), "is_correct": attempt.is_correct, "score": attempt.score}
 
 
 @router.post("/question-explanation")
@@ -241,4 +258,4 @@ def question_explanation(
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
-    return {"explanation": explanation, "provider": "gemini"}
+    return {"explanation": explanation, "provider": active_provider()}

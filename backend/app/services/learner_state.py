@@ -1,0 +1,59 @@
+from collections import defaultdict
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.question import Attempt, Question
+
+
+def build_learner_state(db: Session, user_id: str) -> dict:
+    rows = db.execute(
+        select(Attempt, Question)
+        .join(Question, Attempt.question_id == Question.id)
+        .where(Attempt.learner_id == user_id)
+        .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+    ).all()
+    subjects = defaultdict(lambda: {"attempts": 0, "correct": 0, "score": 0.0})
+    topics = defaultdict(lambda: {"attempts": 0, "correct": 0, "wrong_questions": defaultdict(int)})
+    for attempt, question in rows:
+        subject = subjects[question.subject]
+        subject["attempts"] += 1
+        subject["correct"] += int(attempt.is_correct)
+        subject["score"] += attempt.score
+        if question.topic:
+            topic = topics[(question.subject, question.topic)]
+            topic["attempts"] += 1
+            topic["correct"] += int(attempt.is_correct)
+            if not attempt.is_correct:
+                topic["wrong_questions"][question.id] += 1
+
+    subject_state = [
+        {
+            "subject": name,
+            "attempts": values["attempts"],
+            "accuracy": round(values["correct"] / values["attempts"] * 100, 1),
+            "score": round(values["score"], 2),
+        }
+        for name, values in sorted(subjects.items())
+    ]
+    topic_state = []
+    for (subject, name), values in sorted(topics.items()):
+        attempts = values["attempts"]
+        smoothed_mastery = (values["correct"] + 2) / (attempts + 4)
+        topic_state.append({
+            "subject": subject,
+            "topic": name,
+            "attempts": attempts,
+            "accuracy": round(values["correct"] / attempts * 100, 1),
+            "mastery_estimate": round(smoothed_mastery * 100, 1),
+            "evidence_level": "emerging" if attempts < 3 else "developing" if attempts < 7 else "established",
+            "repeated_error": any(count >= 2 for count in values["wrong_questions"].values()),
+        })
+    weak_topics = [item for item in topic_state if item["attempts"] >= 3 and item["mastery_estimate"] < 60]
+    weak_topics.sort(key=lambda item: (item["mastery_estimate"], -item["attempts"], item["subject"], item["topic"]))
+    return {
+        "subjects": subject_state,
+        "topics": topic_state,
+        "weak_topics": weak_topics[:5],
+        "attempt_count": len(rows),
+    }

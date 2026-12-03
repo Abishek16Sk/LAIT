@@ -1,0 +1,3 @@
+-r requirements-open-weight.txt
+trl>=0.15,<1
+datasets>=3,<5
