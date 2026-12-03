@@ -32,6 +32,14 @@ def choose_tutoring_decision(message: str, learner_state: dict) -> dict:
             "Start with the prerequisite idea, explain the gap gently, and verify understanding. Treat this as an estimate, not a label."
         )
 
+    irt = learner_state.get("irt", {})
+    ability_guidance = ""
+    if irt.get("status") == "calibrated" and irt.get("ability_band"):
+        ability_guidance = (
+            f"A calibrated Rasch IRT model suggests a {irt['ability_band']} starting level across the question bank. "
+            "Use this only to choose an initial explanation depth; let topic-specific BKT evidence and the learner's current request take precedence, and adjust from their response."
+        )
+
     instructions = {
         "explain": "Teach the requested concept at an appropriate level, starting with an intuition and then the key formal idea. Finish with one brief check-for-understanding question when useful.",
         "guide": "Help the learner work through the current problem with one progressive hint or a short guiding question before showing a full solution. If they explicitly ask for the solution, provide it.",
@@ -39,9 +47,12 @@ def choose_tutoring_decision(message: str, learner_state: dict) -> dict:
         "reflect": "Review the learner's stated attempt, identify the likely reasoning gap without judging them, and suggest one concrete correction or next step.",
         "encourage": "Acknowledge the learner's feeling, offer realistic encouragement without guarantees, then suggest one small academic next step. Do not diagnose mental-health conditions.",
     }
+    if ability_guidance:
+        instructions[mode] = f"{instructions[mode]} {ability_guidance}"
     return {
         "mode": mode,
         "instruction": instructions[mode],
         "learner_evidence": topic_guidance,
+        "irt_evidence": ability_guidance,
         "mastery_source": "deterministic_attempt_summary",
     }

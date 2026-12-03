@@ -1,23 +1,8 @@
-import re
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.conversation import ChatMessage, Conversation
-
-STOP_WORDS = {
-    "about", "after", "again", "also", "because", "could", "does", "explain", "from", "have", "into",
-    "just", "like", "more", "most", "please", "show", "some", "that", "them", "then", "there", "these",
-    "they", "this", "what", "when", "where", "which", "while", "with", "would", "your",
-}
-
-
-def _query_terms(query: str) -> set[str]:
-    return {
-        term.lower()
-        for term in re.findall(r"[a-zA-Z0-9]{3,}", query)
-        if term.lower() not in STOP_WORDS
-    }
+from app.services.text_relevance import query_terms
 
 
 def retrieve_chat_memory(
@@ -27,7 +12,7 @@ def retrieve_chat_memory(
     query: str,
     exclude_message_id: int | None = None,
 ) -> tuple[str | None, list[dict]]:
-    terms = _query_terms(query)
+    terms = set(query_terms(query))
     recent_rows = db.scalars(
         select(ChatMessage)
         .where(

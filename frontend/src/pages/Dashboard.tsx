@@ -12,6 +12,7 @@ const PracticePanel = lazy(() => import('../components/PracticePanel'))
 const AssessmentPanel = lazy(() => import('../components/AssessmentPanel'))
 const HistoryPanel = lazy(() => import('../components/HistoryPanel'))
 const LearningPlanPanel = lazy(() => import('./LearningPlanPanel'))
+const DataStructuresLesson = lazy(() => import('./DataStructuresLesson'))
 
 type DashboardProps = {
   profile: LearnerProfile
@@ -92,6 +93,8 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
             ? <AssessmentPanel onAttempt={() => void loadProgress()} />
           : active === 'History'
             ? <HistoryPanel progress={progress} />
+            : active === 'Data Structures Visual Lesson'
+              ? <DataStructuresLesson onBack={() => handleNavigate('New Chat')} />
             : <ChatWindow page={active} onNavigate={handleNavigate} profile={profile} conversationId={null} onConversationUpdate={handleConversationUpdate} />}
       </Suspense>
       <AnalyticsPanel progress={progress} />

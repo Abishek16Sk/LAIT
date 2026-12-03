@@ -90,6 +90,8 @@ class QuestionApiPersistenceTests(unittest.TestCase):
             self.assertEqual(progress["accuracy"], 100)
             self.assertEqual(progress["subjects"][0]["subject"], "Machine Learning and Artificial Intelligence")
             self.assertEqual(progress["recommendation"]["subject"], "Machine Learning and Artificial Intelligence")
+            self.assertEqual(progress["learner_model"]["knowledge_model"]["name"], "Bayesian Knowledge Tracing")
+            self.assertEqual(progress["learner_model"]["irt"]["status"], "collecting")
 
 
 if __name__ == "__main__":

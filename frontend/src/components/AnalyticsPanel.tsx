@@ -42,6 +42,26 @@ export default function AnalyticsPanel({ progress }: { progress: LearnerProgress
       </div>}
     </div>
 
+    <div className="mastery-card">
+      <span className="header-eyebrow">TOPIC ADAPTIVITY</span>
+      <h4>BKT mastery</h4>
+      {progress?.learner_model.topics.length ? <div className="subject-progress-list">
+        {progress.learner_model.topics.slice().sort((left, right) => left.mastery_estimate - right.mastery_estimate).slice(0, 4).map(item => <div className="subject-progress" key={`${item.subject}-${item.topic}`}>
+          <div><span>{item.topic}</span><b>{item.mastery_estimate}%</b></div>
+          <div className="progress-track"><i style={{ width: `${item.mastery_estimate}%` }} /></div>
+        </div>)}
+      </div> : <div className="empty-chart"><p>Topic-tagged practice answers will build mastery estimates.</p></div>}
+    </div>
+
+    <div className="insight-card">
+      <div className="insight-heading"><Activity size={17} /><strong>Rasch IRT calibration</strong></div>
+      {progress?.learner_model.irt.learner_status === 'ready'
+        ? <p>Starting level: {progress.learner_model.irt.ability_band}. Estimated ability θ = {progress.learner_model.irt.theta} from saved first responses.</p>
+        : progress?.learner_model.irt.status === 'calibrated'
+          ? <p>Question calibration is ready. LAIT needs at least {progress.learner_model.irt.minimums.responses_per_learner} distinct first responses from you before estimating an IRT starting level. Topic-level BKT is active now.</p>
+          : <p>Collecting {progress?.learner_model.irt.responses ?? 0}/{progress?.learner_model.irt.minimums.responses ?? 100} first responses across {progress?.learner_model.irt.learners ?? 0}/{progress?.learner_model.irt.minimums.learners ?? 20} learners and {progress?.learner_model.irt.items ?? 0}/{progress?.learner_model.irt.minimums.items ?? 10} questions. Topic-level BKT is active now; IRT also needs adequate coverage per learner and question.</p>}
+    </div>
+
     <div className="insight-card">
       <div className="insight-heading"><Activity size={17} /><strong>Next recommendation</strong></div>
       <p>{progress?.recommendation.reason ?? 'Complete practice questions to build your personalized learning profile.'}</p>

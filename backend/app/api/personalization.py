@@ -11,6 +11,7 @@ from app.api.questions import get_db
 from app.core.auth import get_current_user
 from app.models.learner import LearnerProfile
 from app.models.question import Attempt, Question
+from app.services.bayesian_knowledge_tracing import trace_mastery
 
 router = APIRouter(prefix="/api/personalization", tags=["Learner personalization"])
 
@@ -48,15 +49,22 @@ def serialize_profile(profile: LearnerProfile | None) -> dict | None:
 def learner_subject_stats(db: Session, user_id: str) -> list[dict]:
     subjects = db.scalars(select(Question.subject).distinct().order_by(Question.subject)).all()
     totals = defaultdict(lambda: {"attempts": 0, "correct": 0, "score": 0.0})
+    topic_responses = defaultdict(list)
     rows = db.execute(
-        select(Question.subject, Attempt.is_correct, Attempt.score)
+        select(Question.subject, Question.topic, Attempt.is_correct, Attempt.score)
         .join(Attempt, Attempt.question_id == Question.id)
         .where(Attempt.learner_id == user_id)
+        .order_by(Attempt.created_at.asc(), Attempt.id.asc())
     ).all()
-    for subject, is_correct, score in rows:
+    for subject, topic, is_correct, score in rows:
         totals[subject]["attempts"] += 1
         totals[subject]["correct"] += int(is_correct)
         totals[subject]["score"] += score
+        if topic:
+            topic_responses[(subject, topic)].append(bool(is_correct))
+    topic_mastery = defaultdict(list)
+    for (subject, _), responses in topic_responses.items():
+        topic_mastery[subject].append(trace_mastery(responses))
     return [
         {
             "subject": subject,
@@ -65,6 +73,8 @@ def learner_subject_stats(db: Session, user_id: str) -> list[dict]:
             "accuracy": round(totals[subject]["correct"] / totals[subject]["attempts"] * 100, 1)
             if totals[subject]["attempts"] else None,
             "score": round(totals[subject]["score"], 2),
+            "bkt_mastery": round(sum(topic_mastery[subject]) / len(topic_mastery[subject]) * 100, 1)
+            if topic_mastery[subject] else None,
         }
         for subject in subjects
     ]
@@ -79,8 +89,9 @@ def build_plan_scenarios(profile: LearnerProfile, stats: list[dict]) -> list[dic
     }
     subjects = []
     for item in stats:
+        bkt_mastery = item.get("bkt_mastery")
         accuracy = item["accuracy"] if item["accuracy"] is not None else 45
-        priority = max(8, 100 - accuracy)
+        priority = max(8, 100 - bkt_mastery if bkt_mastery is not None else 100 - accuracy)
         if item["attempts"] == 0:
             priority += 12
         if item["subject"] == profile.focus_subject:
@@ -114,7 +125,10 @@ def build_plan_scenarios(profile: LearnerProfile, stats: list[dict]) -> list[dic
                 "subject": subject["subject"],
                 "duration_minutes": 45,
                 "activity": activity,
-                "why": "Build consistency in this subject" if subject["attempts"] == 0 else f"Current accuracy: {subject['accuracy']}%",
+                "why": "Build consistency in this subject" if subject["attempts"] == 0 else (
+                    f"BKT topic mastery average: {subject['bkt_mastery']}%" if subject.get("bkt_mastery") is not None
+                    else f"Current accuracy: {subject['accuracy']}%"
+                ),
             })
         scenarios.append({
             "id": name,

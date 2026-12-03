@@ -18,6 +18,15 @@ class TutoringPolicyTests(unittest.TestCase):
         self.assertEqual(choose_tutoring_decision("Review my wrong answer", state)["mode"], "reflect")
         self.assertEqual(choose_tutoring_decision("I scored poorly and feel hopeless", state)["mode"], "encourage")
 
+    def test_bkt_gap_and_calibrated_irt_shape_tutor_guidance(self):
+        state = {
+            "weak_topics": [{"subject": "Linear Algebra", "topic": "Eigenvalues", "attempts": 4, "mastery_estimate": 42}],
+            "irt": {"status": "calibrated", "ability_band": "intermediate"},
+        }
+        decision = choose_tutoring_decision("Explain eigenvalues", state)
+        self.assertIn("starting level", decision["instruction"])
+        self.assertIn("Eigenvalues", decision["learner_evidence"])
+
     def test_one_wrong_attempt_does_not_create_weak_topic(self):
         engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(bind=engine)

@@ -18,7 +18,7 @@ def _load_model(model_id: str, revision: str, adapter_path: str, device: str):
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
         revision=revision or None,
-        torch_dtype=dtype,
+        dtype=dtype,
     )
     if adapter_path:
         try:
@@ -28,14 +28,24 @@ def _load_model(model_id: str, revision: str, adapter_path: str, device: str):
         model = PeftModel.from_pretrained(model, adapter_path)
     model.to(resolved_device)
     model.eval()
+    model.generation_config.temperature = None
+    model.generation_config.top_p = None
+    model.generation_config.top_k = None
     return tokenizer, model, torch, resolved_device
 
 
-def generate_local_response(prompt: str) -> str:
-    model_id = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-0.6B")
-    revision = os.getenv("HF_MODEL_REVISION", "")
-    adapter_path = os.getenv("HF_ADAPTER_PATH", "")
-    device = os.getenv("HF_DEVICE", "")
+def generate_local_response(
+    prompt: str,
+    model_id: str | None = None,
+    revision: str | None = None,
+    adapter_path: str | None = None,
+    device: str | None = None,
+    max_new_tokens: int | None = None,
+) -> str:
+    model_id = model_id or os.getenv("HF_MODEL_ID", "Qwen/Qwen3-0.6B")
+    revision = revision if revision is not None else os.getenv("HF_MODEL_REVISION", "")
+    adapter_path = adapter_path if adapter_path is not None else os.getenv("HF_ADAPTER_PATH", "")
+    device = device if device is not None else os.getenv("HF_DEVICE", "")
     tokenizer, model, torch, resolved_device = _load_model(model_id, revision, adapter_path, device)
     messages = [{"role": "user", "content": prompt}]
     inputs = tokenizer.apply_chat_template(
@@ -44,8 +54,9 @@ def generate_local_response(prompt: str) -> str:
         tokenize=True,
         return_dict=True,
         return_tensors="pt",
+        enable_thinking=False,
     ).to(resolved_device)
-    max_new_tokens = int(os.getenv("HF_MAX_NEW_TOKENS", "512"))
+    max_new_tokens = max_new_tokens or int(os.getenv("HF_MAX_NEW_TOKENS", "512"))
     with torch.inference_mode():
         output = model.generate(
             **inputs,
@@ -59,3 +70,7 @@ def generate_local_response(prompt: str) -> str:
     if not response:
         raise RuntimeError("The local model returned an empty response.")
     return response
+
+
+def clear_local_model_cache() -> None:
+    _load_model.cache_clear()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle, Volume2 } from 'lucide-react'
+import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle, Volume2, ChartNoAxesCombined } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -102,7 +102,10 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
         <span className="header-eyebrow">YOUR PERSONAL LEARNING SPACE</span>
         <h2>{page === 'New Chat' ? 'New conversation' : page}</h2>
       </div>
-      <div className="online-status"><span /> LAIT tutor</div>
+      <div className="chat-header-actions">
+        <button className="secondary-action visualizer-launch" onClick={() => onNavigate('Data Structures Visual Lesson')}><ChartNoAxesCombined size={15} /> Visual lesson</button>
+        <div className="online-status"><span /> LAIT tutor</div>
+      </div>
     </header>
 
     <div className="conversation-area">

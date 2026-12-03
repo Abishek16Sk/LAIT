@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.questions import get_db
 from app.core.auth import get_current_user
 from app.models.question import Attempt, Question
+from app.services.learner_state import build_learner_state
 
 router = APIRouter(prefix="/api/learners", tags=["Learner progress"])
 
@@ -25,6 +26,7 @@ def learner_progress(
         .where(Attempt.learner_id == learner_id)
         .order_by(Attempt.created_at.desc())
     ).all()
+    learner_state = build_learner_state(db, learner_id)
 
     by_subject = defaultdict(lambda: {"attempts": 0, "correct": 0, "score": 0.0})
     attempted_questions = set()
@@ -53,8 +55,14 @@ def learner_progress(
     ]
 
     recommendation_subject = None
+    recommendation_reason = "Start a practice set to build your learner profile."
     if subjects:
         recommendation_subject = min(subjects, key=lambda item: (item["accuracy"], -item["attempts"]))["subject"]
+        recommendation_reason = "Focus on your lowest-accuracy subject."
+    if learner_state["weak_topics"]:
+        weakest = learner_state["weak_topics"][0]
+        recommendation_subject = weakest["subject"]
+        recommendation_reason = f"Review {weakest['topic']}; BKT estimates {weakest['mastery_estimate']}% mastery from {weakest['attempts']} tagged attempts."
 
     recommendation_statement = select(Question)
     if recommendation_subject:
@@ -87,7 +95,12 @@ def learner_progress(
                 "question_number": unanswered.question_number,
                 "subject": unanswered.subject,
             } if unanswered else None,
-            "reason": "Focus on your lowest-accuracy subject." if recommendation_subject else "Start a practice set to build your learner profile.",
+            "reason": recommendation_reason,
+        },
+        "learner_model": {
+            "knowledge_model": learner_state["knowledge_model"],
+            "topics": learner_state["topics"],
+            "irt": learner_state["irt"],
         },
         "recent_attempts": [
             {

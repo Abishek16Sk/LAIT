@@ -35,6 +35,7 @@ export type SubjectProgress = {
   correct: number
   accuracy: number | null
   score: number
+  bkt_mastery?: number | null
 }
 
 export type LearnerProgress = {
@@ -49,6 +50,31 @@ export type LearnerProgress = {
     subject: string | null
     question: { id: number; question_number: number; subject: string } | null
     reason: string
+  }
+  learner_model: {
+    knowledge_model: { name: string; parameters: Record<string, number | string> }
+    topics: Array<{
+      subject: string
+      topic: string
+      attempts: number
+      accuracy: number
+      mastery_probability: number
+      mastery_estimate: number
+      predicted_correct_probability: number
+      evidence_level: string
+      repeated_error: boolean
+    }>
+    irt: {
+      status: 'collecting' | 'calibrated'
+      learner_status: 'collecting' | 'ready'
+      theta: number | null
+      ability_band: string | null
+      responses: number
+      eligible_responses: number
+      learners: number
+      items: number
+      minimums: Record<string, number>
+    }
   }
   recent_attempts: Array<{
     question_id: number

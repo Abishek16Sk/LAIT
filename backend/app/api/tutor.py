@@ -21,6 +21,7 @@ from app.services.tutor_provider import (
     generate_tutor_response,
 )
 from app.services.tutoring_policy import choose_tutoring_decision
+from app.services.text_relevance import query_terms
 
 router = APIRouter(prefix="/api/tutor", tags=["Tutor"])
 
@@ -45,12 +46,7 @@ class QuestionExplanationRequest(BaseModel):
 
 
 def retrieve_question_context(db: Session, message: str, subject: str | None) -> tuple[str | None, list[dict]]:
-    stop_words = {"about", "after", "again", "also", "because", "could", "does", "explain", "from", "have", "into", "just", "like", "more", "most", "please", "show", "some", "that", "them", "then", "there", "these", "they", "this", "what", "when", "where", "which", "while", "with", "would", "your"}
-    terms = list(dict.fromkeys(
-        word.lower()
-        for word in re.findall(r"[a-zA-Z0-9]{3,}", message)
-        if word.lower() not in stop_words
-    ))[:8]
+    terms = query_terms(message)[:8]
     filters = [Question.question_text.ilike(f"%{term}%") for term in terms]
     filters.extend(Question.topic.ilike(f"%{term}%") for term in terms)
     if not filters:

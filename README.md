@@ -1,23 +1,104 @@
-# LAIT
+# LAIT · Learner-Adaptive AI Tutor
 
-Learner-Adaptive AI Tutor for GATE Data Science and AI. The MVP connects the React dashboard to a FastAPI service, stores questions and attempts in Supabase PostgreSQL, uses answer-key-based objective scoring, and uses Gemini for tutoring and optional reasoning feedback.
+**A GATE Data Science and AI study companion that uses practice evidence to decide what a learner may need next.** LAIT combines a React learning workspace, a FastAPI service, saved learner activity, grounded tutoring, deterministic exam scoring, and a Bayesian topic model.
 
-## Local setup
+## Why LAIT
 
-1. Install Python 3.11 or newer and Node.js 22 or newer.
-2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_ANON_KEY`. Add a Gemini API key to enable tutoring.
-3. From `backend`, install dependencies, initialize the database, and start the API.
+Most question-answering chatbots give every learner the same explanation. LAIT uses saved practice attempts to estimate topic mastery, choose a teaching mode, and give the tutor a starting point for its next response. The learner model and scoring stay in the backend; the language model communicates the lesson.
+
+## What it can do
+
+- **Personal learning profile** — Save a learner's strongest and focus subjects, study target, and preferred learning style.
+- **Tutor chat** — Ask a question, request a hint, practise, reflect on an error, or get encouragement. Conversations are saved to the signed-in learner's account.
+- **Grounded answers** — Retrieve relevant question explanations, reference passages, and the learner's own recent chat context. LAIT shows the study references it used.
+- **BKT learner adaptiveness** — Update topic-level mastery from correct and incorrect practice attempts. A possible gap can change the tutoring guidance and next recommendation.
+- **Rasch IRT readiness** — Estimate overall starting ability only after the shared question bank has enough distinct first responses. Until calibration is supported by data, LAIT reports that it is collecting responses and continues to use BKT.
+- **Practice and assessments** — Use answer-key scoring for MCQ, MSQ, and NAT. Objective marks are not assigned by the LLM.
+- **Study plan and progress** — View saved accuracy, topic estimates, study time, recommendations, and weekly plan scenarios.
+- **Voice** — Dictate questions and hear tutor responses using browser speech services.
+- **Guided visual lesson** — Step through a curated binary-search example with an interactive array diagram. Visual lessons are topic-specific, not generated for every subject.
+- **Open-weight tutor experiment** — Run Qwen3-0.6B locally, optionally load a LAIT LoRA adapter, and compare base and adapted answers using a blinded human review sheet.
+
+## How a learning turn works
+
+```mermaid
+flowchart LR
+    Learner --> UI[React learning workspace]
+    UI --> API[FastAPI tutoring workflow]
+    API --> Auth[Supabase Auth]
+    API --> Data[(PostgreSQL: questions, attempts, chats)]
+    Data --> BKT[BKT topic mastery]
+    Data --> IRT[Rasch calibration when evidence is sufficient]
+    BKT --> Policy[Adaptive tutoring policy]
+    IRT --> Policy
+    RAG[Relevant study references] --> Prompt[Grounded tutor prompt]
+    Policy --> Prompt
+    Prompt --> Model[Qwen local or Gemini provider]
+    Model --> UI
+    API --> Score[Deterministic answer-key scoring]
+    Score --> Data
+```
+
+## Learner model
+
+### Bayesian Knowledge Tracing
+
+LAIT traces each tagged `(subject, topic)` from the learner's saved objective attempts. For each attempt, BKT first predicts the chance of a correct answer from the current mastery estimate: a learner who knows the topic can slip, and a learner who has not mastered it can still guess correctly. After observing the result, Bayes' rule revises the mastery probability. The model then allows for learning between attempts, so mastery can grow even after an incorrect response. In short: **predict → observe → update → allow learning**.
+
+The current baseline parameters are **initial mastery 0.20, learning 0.10, guess 0.20, slip 0.10**. These are transparent starting values, not parameters fitted to LAIT outcomes. Automated tests check that correct evidence raises mastery, incorrect evidence lowers it, predictions stay in probability bounds, and a single wrong answer does not mark a topic as a gap.
+
+The tutoring policy treats a topic as a possible gap only after at least three tagged attempts and an estimated mastery below 60%. One wrong answer alone does not label a learner as weak. The estimate is recomputed from the persistent `attempts` history, so no additional learner-state table or schema migration is required.
+
+### IRT calibration
+
+LAIT includes a Rasch 1PL calibration path using each learner's **first saved response per question**. Repeated tries do not inflate the calibration sample. Calibration waits for at least **100 first responses, 20 learners, 10 questions, five responses per question, and three per learner**, with both correct and incorrect outcomes. Until then, the API and dashboard show that IRT is still collecting evidence.
+
+After calibration, the learner's Rasch ability estimate can set an initial explanation depth. BKT remains the topic-specific signal and takes precedence when it identifies a gap. IRT uses practice-answer history, not ordinary chat messages.
+
+These are initial models for a prototype. Their predictive quality and their effect on learning outcomes still need evaluation with a larger, appropriately governed response dataset.
+
+## Open-weight model and LoRA experiment
+
+The provider interface supports **Gemini** and **Qwen3-0.6B** side by side. Gemini remains the default provider; setting `LLM_PROVIDER=huggingface` selects local Qwen without removing Gemini. The local Qwen provider reuses LAIT's tutoring prompt, learner evidence, and retrieved context; it does not add another RAG or learner model. Qwen model files are public and do not require a Hugging Face token. Model generation runs on the configured local device and can be slow on CPU.
+
+The fine-tuning workflow uses Transformers, PEFT LoRA, and TRL SFT. Its small authored starter set is split by topic into 12 training, 3 validation, and 6 held-out evaluation examples. It contains no exported learner conversations and is only a pipeline smoke-test set; it is too small to establish a quality improvement. A one-step CPU training run and one-prompt base/adapter comparison were executed to verify the workflow. That short comparison returned the same answer for both models and is not evidence that the adapter improves tutoring. The comparison script produces base/adapter answers in randomized A/B order, a separate key, and a human scoring sheet for correctness, teaching quality, and adaptiveness. No LLM judge or automatic score is treated as proof that an adapter is better.
+
+Adapters are stored separately from the base model and include a manifest with the base revision, dataset hashes, and training settings. Do not use raw learner chats for fine-tuning. Future learner examples require explicit consent, de-identification, and human quality review.
+
+## Technology
+
+| Area | Technology |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| API | Python, FastAPI, SQLAlchemy |
+| Auth and database | Supabase Auth, PostgreSQL |
+| Hosted model option | Gemini Developer API |
+| Open-weight model option | Qwen3-0.6B through Transformers |
+| Fine-tuning | PEFT LoRA, TRL SFT |
+| Learner model | BKT topic tracing, gated Rasch 1PL calibration |
+| Assessment | Deterministic MCQ, MSQ, and NAT answer-key scoring |
+| Voice | Browser speech recognition and speech synthesis |
+
+## Run locally on Windows
+
+From the repository root, create and use the project virtual environment. LAIT's backend folder must be the working directory when Uvicorn loads `app.main`.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
+```
+
+Set the required database URL and Supabase values in `backend/.env`. Use the same Supabase project in the frontend, and put only the publishable or anon key in `frontend/.env`; never expose the service-role key in the browser. Gemini is optional when using the local Hugging Face provider.
+
+In one terminal:
 
 ```powershell
 cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python create_tables.py
-uvicorn app.main:app --reload
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 ```
 
-4. In a second terminal, install the frontend dependencies and start Vite.
+In another terminal, set `VITE_API_BASE_URL=http://127.0.0.1:8001` and the Supabase URL/key in `frontend/.env`, then run:
 
 ```powershell
 cd frontend
@@ -25,71 +106,49 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal. The development proxy sends `/api` requests to `http://localhost:8000`.
+Open the Vite URL shown in the terminal. Check API and database health at `http://127.0.0.1:8001/health`.
 
-For local email/password sign-in, copy `frontend/.env.example` to `frontend/.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the same Supabase project values. Use the publishable or anon key; never use a service-role key in the browser. In Supabase Auth URL Configuration, allow the local Vite URL for email confirmation redirects. Signup follows the project's email-confirmation setting.
+To use local Qwen, install `backend/requirements-open-weight.txt`, then set `LLM_PROVIDER=huggingface` in `backend/.env`. `HF_MODEL_ID` defaults to `Qwen/Qwen3-0.6B`; `HF_MODEL_REVISION`, `HF_ADAPTER_PATH`, `HF_DEVICE`, and `HF_MAX_NEW_TOKENS` are optional. The first model request downloads the base model if it is not cached.
 
-## Question import
+## Train and compare a LoRA adapter
 
-The importer reads the `pp-quiz-data` JSON embedded in PracticePaper subject pages. It validates MCQ, MSQ and NAT answer fields, options, ranges, and marks before opening the database transaction. It imports all configured pages and upserts questions using a source-page key plus the source question ID.
-
-The six default subject groups use the current PracticePaper routes listed in `backend/.env.example`. Programming, data structures and algorithms are combined under one group; Machine Learning and Artificial Intelligence are combined under another. Override them with `QUESTION_SUBJECTS` as a JSON list of `{ "name": "...", "slug": "..." }` objects or `{ "name": "...", "slugs": ["...", "..."] }` objects. `QUESTION_MAX_PAGES` sets the per-slug pagination ceiling. Never use Gemini to infer or replace an official answer key.
+The starter data is authored for LAIT and checked for duplicate IDs, learner identifiers, and topic leakage across splits.
 
 ```powershell
 cd backend
-python import_questions.py
+..\.venv\Scripts\python.exe -m pip install -r requirements-training.txt
+..\.venv\Scripts\python.exe -m training.data_tools
+..\.venv\Scripts\python.exe -m training.train_lora --output-dir training/adapters/qwen3-0.6b-lait-v1
+..\.venv\Scripts\python.exe -m training.compare_models --adapter training/adapters/qwen3-0.6b-lait-v1
 ```
 
-Run imports only after reviewing the source rows and confirming `DATABASE_URL` points to the intended Supabase project. The import writes to that database.
+Review `training/runs/<run>/blind-review.csv` without opening `answer-key.json`, enter 1–5 ratings for correctness, teaching, and adaptiveness, then summarize:
 
-## Scoring and learner data
+```powershell
+..\.venv\Scripts\python.exe -m training.compare_models --summarize-csv training/runs/<run>/blind-review.csv --answer-key training/runs/<run>/answer-key.json
+```
 
-MCQ, MSQ and NAT correctness is determined by the imported answer key. Correct answers earn the question's marks. Incorrect MCQ answers receive the question's stored negative marks (source value when available, otherwise one third of the question marks); incorrect MSQ and NAT answers receive zero. Attempts and optional response time are stored in the `attempts` table. Progress is aggregated by subject, and the recommendation selects an unanswered question from the learner's lowest-accuracy subject when possible.
+Training is optional and is not part of the web-server install. Use free Colab or Kaggle GPU sessions when available; availability is not guaranteed. On CPU, even a small model can take a long time. The local 4 GB GTX 1650 is not assumed to be suitable for a full experiment. `--load-in-4bit` is for a compatible CUDA notebook with bitsandbytes installed.
 
-Accounts use Supabase email/password Auth. LAIT stores each learner's onboarding preferences and selected plan by verified Supabase user ID. Attempts, progress, tutor context, conversations, and chat messages are scoped to that signed-in account. Conversation titles come from the first prompt, and recent conversations load from Supabase instead of placeholder rows.
-
-On first sign-in, learners save a display name, strongest subject, first-focus subject, weekly study time, preferred learning style, and optional exam date. The Learning page graphs accuracy for all six subject groups, compares three weekly study scenarios, and builds sessions weighted toward weak or unpracticed subjects. The selected plan is saved with the learner profile and recalculated from saved attempts. Only answer attempts affect progress graphs; chat activity is retrieved for conversational continuity but is not scored as learning progress.
-
-Practice Questions provides question-by-question feedback. Assessments provides a separate timed session with configurable subject, question count, and duration. Assessment answers are scored using the stored answer key and saved as attempts.
-
-Tutor chat stores conversations and messages in the `conversations` and `chat_messages` tables. Current-thread messages and relevant messages from the learner's prior chats are retrieved as context alongside study references and question-bank content.
-
-Gemini can explain a topic, answer tutor prompts using retrieved study context, and comment on submitted reasoning, but it does not determine objective correctness or numeric scores. The Gemini Developer API needs its own API key, available quota, and billing where required; a consumer Gemini subscription alone does not configure the API. Set `GEMINI_API_KEY` on the server. `GEMINI_MODEL` can select a model available to that API key.
-
-## Tutoring policy and open-weight provider
-
-The tutor orchestration selects one teaching mode (`explain`, `guide`, `practice`, `reflect`, or `encourage`) from the learner's current prompt. It builds a conservative learner evidence summary from existing objective attempts, grouped by the question bank's subject and topic. Topic mastery uses a smoothed estimate and a topic is only surfaced as a possible gap after at least three attempts; one wrong answer is not treated as proof of not understanding. Objective answer keys and scoring remain deterministic in `services/scoring.py`.
-
-`LLM_PROVIDER=gemini` preserves the current default. To try the optional local Hugging Face provider, install `backend/requirements-open-weight.txt` in a local or free notebook environment, then set `LLM_PROVIDER=huggingface`. `HF_MODEL_ID` defaults to `Qwen/Qwen3-0.6B`; `HF_MODEL_REVISION` can pin an immutable model revision; `HF_ADAPTER_PATH` optionally loads a PEFT/LoRA adapter; `HF_DEVICE` can select `cpu` or `cuda`; `HF_MAX_NEW_TOKENS` limits generation. Model packages are deliberately not added to the production requirements. The local provider loads lazily on first generation and requires enough local RAM/VRAM; no hosted inference API is used. A consumer laptop's 4 GB GTX 1650 is not treated as training infrastructure.
-
-The current Qwen3-0.6B model card states Apache-2.0 and 32,768 context tokens. This is a candidate to benchmark, not a quality guarantee. Evaluate it against a frozen GATE DA tutoring set before making it the default. The separate `backend/requirements-training.txt` lists Transformers/PEFT/TRL/datasets for future experiments; it does not imply that training scripts or a reviewed dataset already exist.
-
-Existing `chat_messages` do not have training consent, quality-review labels, de-identification status, prompt/model version or stable snapshots of retrieved evidence. Do not export raw learner chats for fine-tuning. Start with authored and reviewed examples; only use learner interactions after explicit consent, de-identification and human review. Keep train/validation/test splits separate by topic/source and check near duplicates before training. Store LoRA adapters separately from the pinned base model, with dataset and code revisions recorded alongside each experiment.
-
-This is an initial tutoring-policy and objective-attempt adaptation layer, not yet a complete adaptive learning system. Topic-level free-response diagnosis and updates, consent-controlled training-data operations, structured syllabus/resource metadata, verified video recommendations, learner-aware vector retrieval, and fixed-versus-adaptive outcome studies remain future work. Existing RAG currently uses lexical passage/question/chat matching, and the learner estimate uses saved question attempts; neither is replaced by the LLM.
-
-## Database setup and schema
-
-Run `python create_tables.py` after configuring the Supabase connection. The command creates question, attempt, learner profile, conversation, and chat-message tables and applies additive question metadata/index changes. LAIT verifies each API access token with the Supabase Auth user endpoint. Keep the Supabase `DATABASE_URL` private and use a server-side database credential. Do not expose it to Vite or commit `.env` files.
-
-For deployment, provide `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `GEMINI_API_KEY` as Render environment variables. The Docker build uses the public Supabase URL and anon key to configure the React bundle, and the backend uses them to verify sessions. The single Docker web service serves the React build and FastAPI on the same host. Add the deployed app URL to Supabase Auth's allowed redirect URLs, then run `python create_tables.py` once in the service shell before importing questions. The `/health` endpoint checks database connectivity.
-
-## Verification
+## Verify
 
 ```powershell
 cd backend
-python -m unittest discover -s tests -v
-python -m compileall app import_questions.py create_tables.py tests
-```
-
-```powershell
-cd frontend
-npm ci
+..\.venv\Scripts\python.exe -m unittest discover -s tests -v
+..\.venv\Scripts\python.exe -m compileall app training tests
+cd ..\frontend
 npm run build
 ```
 
-For a live end-to-end check, initialize the schema, start the backend and frontend, confirm `/health`, load a subject, submit one MCQ, MSQ and NAT answer, confirm the saved attempts and progress, then test Gemini chat and reasoning feedback with a configured API key.
+The automated checks cover objective scoring, persistence, BKT updates, IRT calibration gates, tutoring policy, and clean training-data splits. A full live acceptance run should also sign in, complete practice, confirm the attempt and dashboard update, test chat and voice, and verify the chosen model provider.
 
-## Tutor retrieval and voice
+## Deployment note
 
-Tutor chat retrieves relevant passages from the adapted Machine Learning and Python reference material in `backend/knowledge`, imported question/explanation rows, and relevant messages from the learner's own saved conversations before calling Gemini. Retrieval is lightweight lexical ranking, not the sibling prototype's Chroma vector database. The chat displays retrieved source labels. Browser speech recognition supports dictation and a two-way voice mode with a pulsing voice indicator; speech synthesis prefers an available English voice with a feminine-sounding name, then falls back to English India or the browser default. Voice quality depends on installed browser voices and microphone permission.
+Vercel can host the React frontend, but it does not make a laptop-only FastAPI service public. An online review needs a reachable backend, configured environment variables, and the deployed origin in Supabase Auth and backend CORS settings. Local Qwen inference also requires compute and model storage that a static Vercel frontend does not provide; choose a separately hosted provider for an online deployment.
+
+## Design references
+
+- [Bayesian Knowledge Tracing equations and individualized models](https://www.cs.cmu.edu/~ggordon/yudelson-koedinger-gordon-individualized-bayesian-knowledge-tracing.pdf)
+- [Hugging Face TRL SFT Trainer](https://huggingface.co/docs/trl/v1.19.0/en/sft_trainer)
+- [Hugging Face PEFT LoRA](https://huggingface.co/docs/peft/main/package_reference/lora)
+- [Qwen3-0.6B model card](https://huggingface.co/Qwen/Qwen3-0.6B)
