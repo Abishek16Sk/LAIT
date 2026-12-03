@@ -145,7 +145,7 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
             </div>}
           </div>
         </div>)}
-        {sending && <div className="assistant-placeholder"><LoaderCircle className="spin" size={19} /><span>Thinking…</span></div>}
+        {sending && <div className="assistant-placeholder" role="status" aria-label="LAIT is responding"><LoaderCircle className="spin" size={19} /></div>}
       </div>}
       {error && <div className="chat-error" role="alert">{error}</div>}
     </div>
