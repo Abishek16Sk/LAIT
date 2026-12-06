@@ -1,4 +1,6 @@
-# LAIT · Learner-Adaptive AI Tutor
+# [LAIT · Learner-Adaptive AI Tutor](https://lait.onrender.com/#)
+
+![React](https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&logoColor=white) ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white) ![Supabase](https://img.shields.io/badge/Auth%20%26%20DB-Supabase-3FCF8E?logo=supabase&logoColor=white) ![LLM](https://img.shields.io/badge/LLM-Gemini%20%2B%20Qwen-4285F4) ![RAG](https://img.shields.io/badge/RAG-Grounded%20Retrieval-6F42C1) ![BKT](https://img.shields.io/badge/Learner%20Model-BKT-0A7EA4) ![IRT](https://img.shields.io/badge/Calibration-Rasch%20IRT-D97706)
 
 **A GATE Data Science and AI study companion that uses practice evidence to decide what a learner may need next.** LAIT combines a React learning workspace, a FastAPI service, saved learner activity, grounded tutoring, deterministic exam scoring, and a Bayesian topic model.
 

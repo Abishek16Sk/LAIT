@@ -2,6 +2,17 @@ import { useState, type FormEvent } from 'react'
 import { BrainCircuit, LoaderCircle } from 'lucide-react'
 import { authConfigured, supabase } from '../services/auth'
 
+function readableAuthError(cause: unknown) {
+  const message = cause instanceof Error ? cause.message.toLowerCase() : ''
+  if (message.includes('over_email_send_rate_limit') || message.includes('email rate limit exceeded')) {
+    return 'Supabase could not send the confirmation email. Its built-in email service is limited to 2 emails per hour. The project owner must configure custom SMTP for a group sign-up. Existing accounts can sign in without sending a confirmation email.'
+  }
+  if (message.includes('email_address_not_authorized') || message.includes('email address not authorized')) {
+    return 'Supabase’s built-in email service only sends to project team addresses. The project owner must configure custom SMTP so other learners can receive sign-up emails.'
+  }
+  return cause instanceof Error ? cause.message : 'Authentication failed. Try again.'
+}
+
 export default function AuthScreen({ initialError = '' }: { initialError?: string }) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
@@ -34,7 +45,7 @@ export default function AuthScreen({ initialError = '' }: { initialError?: strin
         if (authError) throw authError
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Authentication failed. Try again.')
+      setError(readableAuthError(cause))
     } finally {
       setSubmitting(false)
     }
