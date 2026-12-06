@@ -1,4 +1,4 @@
-# LAIT · Learner-Adaptive AI Tutor
+(https://lait.onrender.com/#)# LAIT · Learner-Adaptive AI Tutor
 
 **A GATE Data Science and AI study companion that uses practice evidence to decide what a learner may need next.** LAIT combines a React learning workspace, a FastAPI service, saved learner activity, grounded tutoring, deterministic exam scoring, and a Bayesian topic model.
 
