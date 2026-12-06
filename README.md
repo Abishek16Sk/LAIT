@@ -2,6 +2,8 @@
 
 **A GATE Data Science and AI study companion that uses practice evidence to decide what a learner may need next.** LAIT combines a React learning workspace, a FastAPI service, saved learner activity, grounded tutoring, deterministic exam scoring, and a Bayesian topic model.
 
+**Live app:** [Open LAIT](https://lait.onrender.com/#)
+
 ## Why LAIT
 
 Most question-answering chatbots give every learner the same explanation. LAIT uses saved practice attempts to estimate topic mastery, choose a teaching mode, and give the tutor a starting point for its next response. The learner model and scoring stay in the backend; the language model communicates the lesson.
