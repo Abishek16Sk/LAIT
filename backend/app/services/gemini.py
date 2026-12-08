@@ -1,5 +1,13 @@
 import os
+import threading
 from functools import lru_cache
+
+DEFAULT_FALLBACK_MODELS = (
+    "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+)
+_last_model_state = threading.local()
 
 
 @lru_cache(maxsize=1)
@@ -7,6 +15,71 @@ def _client(api_key: str):
     from google import genai
 
     return genai.Client(api_key=api_key)
+
+
+def _candidate_models() -> list[str]:
+    primary = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    extra_raw = os.getenv("GEMINI_FALLBACK_MODELS", "").strip()
+    extras = [item.strip() for item in extra_raw.split(",") if item.strip()] if extra_raw else list(DEFAULT_FALLBACK_MODELS)
+    return list(dict.fromkeys([primary, *extras]))
+
+
+def _fast_config(timeout_ms: int, disable_thinking: bool):
+    from google.genai import types
+
+    kwargs: dict = {
+        "http_options": types.HttpOptions(timeout=timeout_ms),
+    }
+    if disable_thinking:
+        kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+    return types.GenerateContentConfig(**kwargs)
+
+
+def _generate_with_fallback(contents: str) -> str:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
+    client = _client(api_key)
+    # Gemini API enforces a minimum 10s manual deadline.
+    timeout_seconds = max(10.0, float(os.getenv("GEMINI_TIMEOUT_SECONDS", "12")))
+    timeout_ms = int(timeout_seconds * 1000)
+
+    last_error: Exception | None = None
+    for model_name in _candidate_models():
+        # 3.5-flash-lite rejects thinking_budget=0 with INVALID_ARGUMENT, whereas 3-flash/3.1-flash-lite are ~0.9s with it.
+        attempts = (False,) if "3.5-flash-lite" in model_name else (True, False)
+        for disable_thinking in attempts:
+            try:
+                config = _fast_config(timeout_ms, disable_thinking=disable_thinking)
+                result = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=config,
+                )
+                response = (result.text or "").strip()
+                if response:
+                    _last_model_state.model = model_name
+                    return response
+                last_error = RuntimeError(f"Gemini model {model_name} returned an empty response.")
+                break
+            except Exception as error:
+                last_error = error
+                msg = str(error).lower()
+                if disable_thinking and (
+                    "thinking" in msg
+                    or "unknown field" in msg
+                    or "invalid argument" in msg
+                    or "invalid_argument" in msg
+                ):
+                    continue
+                break
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("Gemini could not generate a response.")
+
+
+def last_used_gemini_model() -> str:
+    return getattr(_last_model_state, "model", os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
 
 
 def build_tutor_prompt(
@@ -57,23 +130,11 @@ def generate_tutor_response(
     retrieved_context: str | None = None,
     tutoring_decision: dict | None = None,
 ) -> str:
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
-    result = _client(api_key).models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-        contents=build_tutor_prompt(message, subject, learner_context, retrieved_context, tutoring_decision),
-    )
-    response = (result.text or "").strip()
-    if not response:
-        raise RuntimeError("Gemini returned an empty response.")
-    return response
+    prompt = build_tutor_prompt(message, subject, learner_context, retrieved_context, tutoring_decision)
+    return _generate_with_fallback(prompt)
 
 
 def generate_reasoning_feedback(question: str, expected_explanation: str | None, reasoning: str, is_correct: bool) -> str:
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
     status = "The learner's selected answer matches the answer key." if is_correct else "The learner's selected answer does not match the answer key."
     explanation = expected_explanation or "No source explanation is available."
     prompt = (
@@ -82,28 +143,13 @@ def generate_reasoning_feedback(question: str, expected_explanation: str | None,
         "one misconception if present, and one useful next step. If reasoning is incomplete, ask a guiding question.\n\n"
         f"Question: {question}\nAnswer-key result: {status}\nSource explanation: {explanation}\nLearner reasoning: {reasoning}"
     )
-    client = _client(api_key)
-    result = client.models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), contents=prompt)
-    response = (result.text or "").strip()
-    if not response:
-        raise RuntimeError("Gemini returned an empty response.")
-    return response
+    return _generate_with_fallback(prompt)
 
 
 def generate_question_explanation(question: str, question_type: str, options: list | None, answer: dict) -> str:
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError("Gemini is not configured. Set GEMINI_API_KEY on the server.")
     prompt = (
         "Explain the supplied verified GATE DA answer clearly and step by step. Treat the answer key as authoritative; "
         "do not change it. If information is insufficient to derive the result, state the limitation instead of guessing.\n\n"
         f"Question type: {question_type}\nQuestion: {question}\nOptions: {options}\nVerified answer key: {answer}"
     )
-    result = _client(api_key).models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-        contents=prompt,
-    )
-    response = (result.text or "").strip()
-    if not response:
-        raise RuntimeError("Gemini returned an empty response.")
-    return response
+    return _generate_with_fallback(prompt)

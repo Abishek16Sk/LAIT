@@ -1,6 +1,8 @@
 from collections import defaultdict
+import threading
+import time
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.question import Attempt, Question
@@ -9,15 +11,57 @@ from app.services.bayesian_knowledge_tracing import (
     predict_correct_probability,
     trace_mastery,
 )
-from app.services.irt_rasch import estimate_learner_ability, fit_rasch_model
+from app.services.irt_rasch import MIN_RESPONSES, estimate_learner_ability, fit_rasch_model
+
+_irt_cache_lock = threading.Lock()
+_irt_snapshot: dict | None = None
 
 
 def _irt_summary(db: Session, user_id: str) -> dict:
-    rows = db.execute(
-        select(Attempt.learner_id, Attempt.question_id, Attempt.is_correct)
-        .order_by(Attempt.created_at.asc(), Attempt.id.asc())
-    ).all()
-    model = fit_rasch_model([(learner_id, question_id, is_correct) for learner_id, question_id, is_correct in rows])
+    global _irt_snapshot
+    # Fast check: avoid scanning the full attempts table until enough responses exist for Rasch calibration.
+    total_attempts, max_attempt_id = db.execute(
+        select(func.count(Attempt.id), func.max(Attempt.id))
+    ).one()
+    total_attempts = int(total_attempts or 0)
+    if total_attempts < MIN_RESPONSES:
+        return {
+            "status": "collecting",
+            "learner_status": "collecting",
+            "theta": None,
+            "ability_band": None,
+            "responses": total_attempts,
+            "eligible_responses": total_attempts,
+            "learners": 0,
+            "items": 0,
+            "minimums": {"responses": MIN_RESPONSES},
+            "fast_fallback": "BKT active (fast path)",
+        }
+
+    now = time.monotonic()
+    with _irt_cache_lock:
+        if (
+            _irt_snapshot is not None
+            and _irt_snapshot["key"] == (total_attempts, max_attempt_id)
+            and _irt_snapshot["expires_at"] > now
+        ):
+            model = _irt_snapshot["model"]
+        else:
+            model = None
+
+    if model is None:
+        rows = db.execute(
+            select(Attempt.learner_id, Attempt.question_id, Attempt.is_correct)
+            .order_by(Attempt.created_at.asc(), Attempt.id.asc())
+        ).all()
+        model = fit_rasch_model([(learner_id, question_id, is_correct) for learner_id, question_id, is_correct in rows])
+        with _irt_cache_lock:
+            _irt_snapshot = {
+                "key": (total_attempts, max_attempt_id),
+                "expires_at": now + 30.0,
+                "model": model,
+            }
+
     theta = estimate_learner_ability(user_id, model)
     if theta is None:
         return {
@@ -30,6 +74,7 @@ def _irt_summary(db: Session, user_id: str) -> dict:
             "learners": model["learners"],
             "items": model["items"],
             "minimums": model["minimums"],
+            "fast_fallback": "BKT active",
         }
     return {
         "status": "calibrated",
@@ -41,6 +86,7 @@ def _irt_summary(db: Session, user_id: str) -> dict:
         "learners": model["learners"],
         "items": model["items"],
         "minimums": model["minimums"],
+        "fast_fallback": "Cached IRT + BKT",
     }
 
 

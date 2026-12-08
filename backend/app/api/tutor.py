@@ -19,6 +19,7 @@ from app.services.tutor_provider import (
     generate_question_explanation,
     generate_reasoning_feedback,
     generate_tutor_response,
+    last_used_provider,
 )
 from app.services.tutoring_policy import choose_tutoring_decision
 from app.services.text_relevance import query_terms
@@ -30,6 +31,7 @@ class TutorMessage(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     subject: str | None = Field(default=None, max_length=100)
     learner_context: str | None = Field(default=None, max_length=4000)
+    visualization_context: str | None = Field(default=None, max_length=4000)
     conversation_id: int | None = Field(default=None, gt=0)
     user_message_id: int | None = Field(default=None, gt=0)
 
@@ -51,7 +53,10 @@ def retrieve_question_context(db: Session, message: str, subject: str | None) ->
     filters.extend(Question.topic.ilike(f"%{term}%") for term in terms)
     if not filters:
         return None, []
-    candidates = db.scalars(select(Question).where(or_(*filters)).limit(250)).all()
+    statement = select(Question).where(or_(*filters))
+    if subject and subject != "All subjects":
+        statement = statement.where(Question.subject == subject)
+    candidates = db.scalars(statement.limit(250)).all()
     ranked = []
     for question in candidates:
         searchable = " ".join((question.question_text, question.topic or "", question.explanation or "")).lower()
@@ -116,6 +121,7 @@ def tutor_chat(
         request.message,
         request.user_message_id,
     )
+    created_user_message: ChatMessage | None = None
     if request.user_message_id is not None:
         saved_user_message = db.scalar(
             select(ChatMessage).where(
@@ -139,17 +145,23 @@ def tutor_chat(
         )
         if saved_user_message is not None:
             raise HTTPException(status_code=409, detail="This message is already saved. Start a new message and retry.")
-        db.add(ChatMessage(
+        created_user_message = ChatMessage(
             conversation_id=conversation.id,
             user_id=current_user["id"],
             role="user",
             content=request.message,
-        ))
+        )
+        db.add(created_user_message)
     conversation.updated_at = datetime.now(timezone.utc)
     db.commit()
 
-    reference_context, reference_sources = retrieve_reference_context(request.message)
-    question_context, question_sources = retrieve_question_context(db, request.message, request.subject)
+    rag_query = (
+        f"{request.message}\n{request.visualization_context}"
+        if request.visualization_context
+        else request.message
+    )
+    reference_context, reference_sources = retrieve_reference_context(rag_query, subject=request.subject)
+    question_context, question_sources = retrieve_question_context(db, rag_query, request.subject)
     contexts = [context for context in (reference_context, question_context, chat_context) if context]
     retrieved_context = "\n\n".join(contexts) or None
     sources = reference_sources + question_sources + chat_sources
@@ -160,18 +172,29 @@ def tutor_chat(
         f"{learner_state['attempt_count']} total attempts; "
         f"possible weak topics: {', '.join(item['topic'] for item in learner_state['weak_topics']) or 'not enough evidence yet'}."
     )
-    learner_context = "\n".join(item for item in (request.learner_context, state_context) if item)
+    viz_context = (
+        f"Active visualization state (ground explanation in these live parameters): {request.visualization_context}"
+        if request.visualization_context
+        else None
+    )
+    learner_context = "\n".join(item for item in (request.learner_context, viz_context, state_context) if item)
     try:
         response = generate_tutor_response(
             request.message,
-            None,
+            request.subject,
             learner_context,
             retrieved_context,
             teaching_decision,
         )
     except RuntimeError as error:
+        if created_user_message is not None:
+            db.delete(created_user_message)
+            db.commit()
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
+        if created_user_message is not None:
+            db.delete(created_user_message)
+            db.commit()
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
     db.add(ChatMessage(
         conversation_id=conversation.id,
@@ -183,10 +206,20 @@ def tutor_chat(
     conversation.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(conversation)
+    reason_parts = [f"Mode '{teaching_decision['mode']}' chosen from your prompt"]
+    if teaching_decision.get("learner_evidence"):
+        reason_parts.append("adapted to your BKT topic mastery gap")
+    if teaching_decision.get("irt_evidence"):
+        reason_parts.append("depth calibrated via Rasch IRT")
+    if request.visualization_context:
+        reason_parts.append("grounded in live visualization parameters")
+    if sources:
+        reason_parts.append(f"supported by {len(sources)} LAIT study reference(s)")
     return {
         "response": response,
-        "provider": active_provider(),
+        "provider": last_used_provider(),
         "teaching_mode": teaching_decision["mode"],
+        "teaching_reason": "; ".join(reason_parts) + ".",
         "sources": sources,
         "retrieval": "reference_question_bank_and_chat_history",
         "conversation": serialize_conversation(conversation),
@@ -222,7 +255,7 @@ def answer_feedback(
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
-    return {"feedback": feedback, "provider": active_provider(), "is_correct": attempt.is_correct, "score": attempt.score}
+    return {"feedback": feedback, "provider": last_used_provider(), "is_correct": attempt.is_correct, "score": attempt.score}
 
 
 @router.post("/question-explanation")
@@ -254,4 +287,4 @@ def question_explanation(
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception as error:
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
-    return {"explanation": explanation, "provider": active_provider()}
+    return {"explanation": explanation, "provider": last_used_provider()}

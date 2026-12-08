@@ -1,0 +1,13 @@
+Limits and Continuity: A function f(x) is continuous at x_0 if lim_{x -> x_0} f(x) = f(x_0). Differentiability at x_0 implies continuity at x_0, though a continuous function with a sharp corner such as |x| at 0 is not differentiable there.
+
+Derivatives and Tangent Line Approximation: The derivative f'(x_0) = lim_{h -> 0} (f(x_0 + h) - f(x_0)) / h gives the instantaneous rate of change and the slope of the tangent line y = f(x_0) + f'(x_0)(x - x_0) at x_0. When f'(x_0) > 0, f is increasing locally; when f'(x_0) < 0, f is decreasing locally; when f'(x_0) = 0, x_0 is a stationary point. The second derivative f''(x_0) measures curvature: f''(x_0) > 0 indicates local convexity (upward curvature), and f''(x_0) < 0 indicates local concavity.
+
+Mean Value Theorem and Taylor Series: If f is continuous on [a, b] and differentiable on (a, b), there exists c in (a, b) with f'(c) = (f(b) - f(a)) / (b - a). A smooth function near x_0 can be approximated by its Taylor expansion: f(x) approx f(x_0) + f'(x_0)(x - x_0) + 0.5*f''(x_0)(x - x_0)^2.
+
+Definite Integrals and Fundamental Theorem of Calculus: The definite integral integral_a^b f(x) dx equals the signed area between the curve y = f(x) and the x-axis over [a, b]. By the Fundamental Theorem of Calculus, if F'(x) = f(x), then integral_a^b f(x) dx = F(b) - F(a). Reversing limits negates the integral, and widening [a, b] where f(x) >= 0 increases the accumulated area.
+
+Convexity and Optimality Conditions: A twice-differentiable function is convex on an interval if f''(x) >= 0 everywhere (or its Hessian H is positive semidefinite in multiple dimensions). Every local minimum of a convex function is a global minimum. First-order optimality requires gradient grad f(x*) = 0 for unconstrained smooth problems.
+
+Gradient Descent and Learning Rate: Gradient descent iteratively updates parameters via w_{t+1} = w_t - alpha * grad f(w_t), moving opposite to the gradient toward a minimum. The learning rate (step size) alpha governs stability and speed: very small alpha converges slowly in tiny steps; well-tuned alpha reaches the minimum smoothly; overly large alpha causes overshoot, oscillation across the valley, or divergence (for a quadratic f(w) = 0.5*k*w^2, stability requires 0 < alpha < 2/k).
+
+Constrained Optimization and Lagrange Multipliers: To minimize f(x) subject to equality constraint g(x) = 0, form the Lagrangian L(x, lambda) = f(x) + lambda*g(x) and set partial derivatives to zero. For inequality constraints g(x) <= 0, the Karush-Kuhn-Tucker (KKT) conditions combine stationarity, primal feasibility, dual feasibility (lambda >= 0), and complementary slackness lambda * g(x) = 0.

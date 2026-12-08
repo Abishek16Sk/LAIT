@@ -1,5 +1,7 @@
 export type QuestionType = 'MCQ' | 'MSQ' | 'NAT'
 
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard'
+
 export type Question = {
   id: number
   source_id: number
@@ -8,11 +10,30 @@ export type Question = {
   topic: string | null
   year: number | null
   difficulty: string | null
+  effective_difficulty?: QuestionDifficulty
   question_type: QuestionType
   marks: number
   question_text: string
   options: Array<string | { text?: string; label?: string }> | null
   source_url: string | null
+}
+
+export type AdaptiveQuestionSet = {
+  recommended_difficulty: QuestionDifficulty
+  selected_difficulty: QuestionDifficulty
+  recent_accuracy: number | null
+  weak_topics: string[]
+  adaptation_reason: string
+  questions: Question[]
+}
+
+export type TutorChatResponse = {
+  response: string
+  provider: string
+  teaching_mode: string
+  teaching_reason?: string
+  sources: Array<{ label: string; url: string | null }>
+  conversation: ConversationSummary
 }
 
 export type AnswerResult = {

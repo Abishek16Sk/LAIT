@@ -13,6 +13,8 @@ import type { ConversationSummary, LearnerProfile } from '../types/lait'
 type ChatMessage = {
   role: 'user' | 'assistant'
   text: string
+  teachingMode?: string
+  teachingReason?: string
   sources?: Array<{ label: string; url: string | null }>
   id?: number
 }
@@ -26,7 +28,10 @@ type ChatWindowProps = {
 }
 
 function renderableMath(text: string) {
-  return text.replace(/\[latex\]([\s\S]*?)\[\/latex\]/gi, (_match, formula: string) => `$${formula}$`)
+  return text
+    .replace(/\[latex\]([\s\S]*?)\[\/latex\]/gi, (_match, formula: string) => `$${formula}$`)
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_match, formula: string) => `$$${formula}$$`)
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, formula: string) => `$${formula}$`)
 }
 
 export default function ChatWindow({ page, onNavigate, profile, conversationId, onConversationUpdate }: ChatWindowProps) {
@@ -35,6 +40,11 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [error, setError] = useState('')
   const skipLoadId = useRef<number | null>(null)
+  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, sending])
 
   useEffect(() => {
     setError('')
@@ -79,7 +89,13 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
       }
       const learnerContext = `Learner's strongest subject: ${profile.strongest_subject}. Current focus: ${profile.focus_subject}. Preferred style: ${profile.preferred_learning_style}. Weekly study target: ${profile.weekly_study_hours} hours.`
       const response = await askTutor(message, undefined, learnerContext, targetConversationId, userMessageId)
-      setMessages((previous) => [...previous, { role: 'assistant', text: response.response, sources: response.sources }])
+      setMessages((previous) => [...previous, {
+        role: 'assistant',
+        text: response.response,
+        teachingMode: response.teaching_mode,
+        teachingReason: response.teaching_reason,
+        sources: response.sources,
+      }])
       onConversationUpdate(response.conversation)
       return response.response
     } catch (cause) {
@@ -103,7 +119,7 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
         <h2>{page === 'New Chat' ? 'New conversation' : page}</h2>
       </div>
       <div className="chat-header-actions">
-        <button className="secondary-action visualizer-launch" onClick={() => onNavigate('Data Structures Visual Lesson')}><ChartNoAxesCombined size={15} /> Visual lesson</button>
+        <button className="secondary-action visualizer-launch" onClick={() => onNavigate('Visual Lab')}><ChartNoAxesCombined size={15} /> Visual Lab</button>
         <div className="online-status"><span /> LAIT tutor</div>
       </div>
     </header>
@@ -127,12 +143,16 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
         </div>
       </div> : <div className="message-list">
         {messages.map((message, index) => <div className={`message-row ${message.role === 'assistant' ? 'assistant-message' : ''}`} key={`${message.role}-${index}`}>
-          <div className="message-avatar">{message.role === 'assistant' ? <BrainCircuit size={18} /> : 'A'}</div>
+          <div className="message-avatar">{message.role === 'assistant' ? <BrainCircuit size={18} /> : (profile.display_name.charAt(0).toUpperCase() || 'L')}</div>
           <div className="message-content">
-            <strong>{message.role === 'assistant' ? 'LAIT' : 'You'}</strong>
+            <div className="message-author-row">
+              <strong>{message.role === 'assistant' ? 'LAIT' : 'You'}</strong>
+              {message.teachingMode && <span className="explain-badge">Mode: {message.teachingMode}</span>}
+            </div>
             <div className="markdown-body">
               <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>{renderableMath(message.text)}</ReactMarkdown>
             </div>
+            {message.teachingReason && <p className="explain-rationale">Why this response: {message.teachingReason}</p>}
             {message.role === 'assistant' && <button className="speak-response" onClick={() => {
               window.speechSynthesis?.cancel()
               speakLaitText(message.text)
@@ -146,6 +166,7 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
           </div>
         </div>)}
         {sending && <div className="assistant-placeholder" role="status" aria-label="LAIT is responding"><LoaderCircle className="spin" size={19} /></div>}
+        <div ref={messagesEndRef} />
       </div>}
       {error && <div className="chat-error" role="alert">{error}</div>}
     </div>

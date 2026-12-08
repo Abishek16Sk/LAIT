@@ -1,4 +1,4 @@
-import type { AnswerResult, LearnerProgress, Question } from '../types/lait'
+import type { AdaptiveQuestionSet, AnswerResult, LearnerProgress, Question, TutorChatResponse } from '../types/lait'
 import type { ConversationSummary, LearnerProfile, LearningPlan, SavedChatMessage, StudyPlanScenario } from '../types/lait'
 import { currentAccessToken, currentUserId } from './auth'
 
@@ -33,6 +33,20 @@ export async function fetchQuestions(subject?: string) {
   return data.questions
 }
 
+export async function fetchAdaptiveQuestions(options: {
+  subject?: string
+  difficulty?: 'auto' | 'easy' | 'medium' | 'hard'
+  count?: number
+  focusWeak?: boolean
+}) {
+  const params = new URLSearchParams()
+  if (options.subject && options.subject !== 'All subjects') params.set('subject', options.subject)
+  if (options.difficulty) params.set('difficulty', options.difficulty)
+  if (options.count) params.set('count', String(options.count))
+  if (options.focusWeak) params.set('focus_weak', 'true')
+  return request<AdaptiveQuestionSet>(`/api/questions/adaptive?${params.toString()}`)
+}
+
 export function submitAnswer(questionId: number, answer: Record<string, unknown>, elapsedSeconds?: number) {
   return currentUserId().then(learner_id => request<AnswerResult>(`/api/questions/id/${questionId}/answer`, {
     method: 'POST',
@@ -60,10 +74,24 @@ export function fetchConversationMessages(conversationId: number) {
   return request<{ conversation: ConversationSummary; messages: SavedChatMessage[] }>(`/api/conversations/${conversationId}/messages`)
 }
 
-export function askTutor(message: string, subject?: string, learnerContext?: string, conversationId?: number, userMessageId?: number) {
-  return request<{ response: string; provider: string; sources: Array<{ label: string; url: string | null }>; conversation: ConversationSummary }>('/api/tutor/chat', {
+export function askTutor(
+  message: string,
+  subject?: string,
+  learnerContext?: string,
+  conversationId?: number,
+  userMessageId?: number,
+  visualizationContext?: string,
+) {
+  return request<TutorChatResponse>('/api/tutor/chat', {
     method: 'POST',
-    body: JSON.stringify({ message, subject, learner_context: learnerContext, conversation_id: conversationId, user_message_id: userMessageId }),
+    body: JSON.stringify({
+      message,
+      subject,
+      learner_context: learnerContext,
+      visualization_context: visualizationContext,
+      conversation_id: conversationId,
+      user_message_id: userMessageId,
+    }),
   })
 }
 

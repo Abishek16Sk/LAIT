@@ -1,0 +1,15 @@
+Probability Axioms and Conditional Probability: For any two events A and B, P(A union B) = P(A) + P(B) - P(A intersection B). Conditional probability is P(A | B) = P(A intersection B) / P(B) for P(B) > 0. Events A and B are independent when P(A intersection B) = P(A)P(B).
+
+Bayes Theorem and Law of Total Probability: Given a partition B_1, ..., B_k of the sample space with P(B_i) > 0, P(A) = sum_i P(A | B_i)P(B_i), and Bayes theorem updates posterior belief via P(B_j | A) = P(A | B_j)P(B_j) / P(A).
+
+Expectation, Variance, and Covariance: The expected value E[X] measures central tendency and is linear: E[aX + bY] = aE[X] + bE[Y] even when X and Y are dependent. Variance is Var(X) = E[(X - mu)^2] = E[X^2] - (E[X])^2, with standard deviation sigma = sqrt(Var(X)). Covariance Cov(X, Y) = E[(X - E[X])(Y - E[Y])] satisfies Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y).
+
+Normal (Gaussian) Distribution: A continuous random variable X ~ N(mu, sigma^2) has probability density function f(x) = (1 / (sigma * sqrt(2*pi))) * exp(-0.5 * ((x - mu)/sigma)^2). The mean mu shifts the bell curve horizontally without changing its spread, while the standard deviation sigma controls spread and peak height: smaller sigma concentrates probability mass tightly around mu; larger sigma flattens and widens the curve. Under the empirical rule, roughly 68.27% of probability mass lies within [mu - sigma, mu + sigma], 95.45% within [mu - 2*sigma, mu + 2*sigma], and 99.73% within [mu - 3*sigma, mu + 3*sigma]. Interval probability P(a <= X <= b) = Phi((b - mu)/sigma) - Phi((a - mu)/sigma) equals the area under the PDF between a and b.
+
+Binomial Distribution: When n independent Bernoulli trials each succeed with probability p, X ~ Binomial(n, p) has PMF P(X = k) = C(n, k) * p^k * (1 - p)^(n - k) for k = 0, ..., n. Its mean is E[X] = n*p and variance is Var(X) = n*p*(1 - p). For fixed n, p = 0.5 produces a symmetric distribution; p < 0.5 skews right and p > 0.5 skews left. For large n with moderate n*p, Binomial(n, p) approaches N(np, np(1-p)).
+
+Poisson Distribution: X ~ Poisson(lambda) models the count of rare events occurring in a fixed interval at average rate lambda > 0, with PMF P(X = k) = exp(-lambda) * lambda^k / k! for k = 0, 1, 2, ... Both the mean and variance equal lambda: E[X] = Var(X) = lambda. As lambda grows, the distribution becomes more symmetric and bell-shaped.
+
+Exponential Distribution: X ~ Exp(lambda) models waiting time between independent Poisson events with rate lambda > 0, having PDF f(x) = lambda * exp(-lambda * x) for x >= 0 and CDF F(x) = 1 - exp(-lambda * x). Its mean is 1/lambda, variance is 1/lambda^2, and it satisfies the memoryless property P(X > s + t | X > s) = P(X > t).
+
+Chebyshev Inequality and Central Limit Theorem: Chebyshev inequality bounds tail probability for any distribution with finite variance: P(|X - mu| >= k*sigma) <= 1/k^2. By the Central Limit Theorem, the sample mean of n i.i.d. observations with mean mu and finite variance sigma^2 converges in distribution to N(mu, sigma^2 / n) as n increases.

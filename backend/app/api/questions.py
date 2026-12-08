@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import get_current_user
 from app.core.database import SessionLocal
 from app.models.question import Attempt, Question
+from app.services.adaptive_quiz import effective_difficulty, question_pass_rates, select_adaptive_questions
 from app.services.scoring import answer_payload, awarded_score
 
 router = APIRouter(prefix="/api/questions", tags=["Questions"])
@@ -27,7 +28,7 @@ def get_db():
         db.close()
 
 
-def question_response(q: Question):
+def question_response(q: Question, eff_difficulty: str | None = None):
     return {
         "id": q.id,
         "source_id": q.source_id,
@@ -36,6 +37,7 @@ def question_response(q: Question):
         "topic": q.topic,
         "year": q.year,
         "difficulty": q.difficulty,
+        "effective_difficulty": eff_difficulty or effective_difficulty(q),
         "question_type": q.question_type,
         "marks": q.marks,
         "question_text": q.question_text,
@@ -47,6 +49,33 @@ def question_response(q: Question):
 @router.get("/subjects")
 def get_subjects(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     return {"subjects": db.scalars(select(Question.subject).distinct().order_by(Question.subject)).all()}
+
+
+@router.get("/adaptive")
+def get_adaptive_questions(
+    subject: str | None = Query(default=None, max_length=100),
+    difficulty: str = Query(default="auto", pattern="^(auto|easy|medium|hard)$"),
+    count: int = Query(default=10, ge=1, le=50),
+    focus_weak: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    selection = select_adaptive_questions(
+        db,
+        current_user["id"],
+        subject=subject,
+        target_difficulty=difficulty,
+        count=count,
+        focus_weak=focus_weak,
+    )
+    return {
+        "recommended_difficulty": selection["recommended_difficulty"],
+        "selected_difficulty": selection["selected_difficulty"],
+        "recent_accuracy": selection["recent_accuracy"],
+        "weak_topics": selection["weak_topics"],
+        "adaptation_reason": selection["adaptation_reason"],
+        "questions": [question_response(q, eff) for q, eff in selection["questions"]],
+    }
 
 
 @router.get("")
@@ -65,8 +94,12 @@ def get_questions(
     questions = db.scalars(
         statement.order_by(Question.subject, Question.question_number).offset(offset).limit(limit)
     ).all()
+    rates = question_pass_rates(db)
     total = db.scalar(count_statement) or 0
-    return {"total": total, "questions": [question_response(q) for q in questions]}
+    return {
+        "total": total,
+        "questions": [question_response(q, effective_difficulty(q, rates.get(q.id))) for q in questions],
+    }
 
 
 @router.get("/{number}")
