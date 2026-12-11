@@ -1,5 +1,4 @@
 export type QuestionType = 'MCQ' | 'MSQ' | 'NAT'
-
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard'
 
 export type Question = {
@@ -30,6 +29,7 @@ export type AdaptiveQuestionSet = {
 export type TutorChatResponse = {
   response: string
   provider: string
+  latency_ms?: number
   teaching_mode: string
   teaching_reason?: string
   sources: Array<{ label: string; url: string | null }>
@@ -66,6 +66,7 @@ export type LearnerProgress = {
   accuracy: number
   score: number
   study_seconds: number
+  active_study_seconds?: number
   subjects: SubjectProgress[]
   recommendation: {
     subject: string | null
@@ -81,10 +82,17 @@ export type LearnerProgress = {
       accuracy: number
       mastery_probability: number
       mastery_estimate: number
+      mastery_band?: string
       predicted_correct_probability: number
       evidence_level: string
       repeated_error: boolean
     }>
+    exam_readiness?: {
+      score: number
+      band: string
+      learner_archetype: 'foundation_builder' | 'balanced_consolidator' | 'gate_sprinter'
+      archetype_label: string
+    }
     irt: {
       status: 'collecting' | 'calibrated'
       learner_status: 'collecting' | 'ready'
@@ -155,5 +163,28 @@ export type SavedChatMessage = {
   role: 'user' | 'assistant'
   content: string
   sources: Array<{ label: string; url: string | null }>
+  created_at: string
+}
+
+export type CheatSheetTier = 'auto' | 'foundation_builder' | 'balanced_consolidator' | 'gate_sprinter'
+
+export type CheatSheetItem = {
+  id: number
+  subject: string
+  learner_tier: string
+  title: string
+  content_markdown: string
+  sources: Array<{ label: string; url: string | null }>
+  metadata: {
+    tier_key?: string
+    tier_label?: string
+    tier_reason?: string
+    readiness?: { score: number; band: string; archetype_label?: string }
+    irt_status?: string
+    irt_theta?: number | null
+    focus_topics?: Array<{ subject: string; topic: string; mastery_estimate: number; attempts: number }>
+    provider?: string
+    latency_ms?: number
+  }
   created_at: string
 }

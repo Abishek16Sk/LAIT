@@ -11,6 +11,8 @@ import {
   GraduationCap,
   LogOut,
   FlaskConical,
+  FileText,
+  Trash2,
   X,
 } from 'lucide-react'
 import type { ConversationSummary } from '../types/lait'
@@ -26,6 +28,7 @@ type SidebarProps = {
   conversations: ConversationSummary[]
   activeConversationId: number | null
   onSelectConversation: (conversation: ConversationSummary) => void
+  onDeleteConversation?: (conversationId: number) => void
   mobileOpen?: boolean
   onMobileClose?: () => void
 }
@@ -41,15 +44,17 @@ export default function Sidebar({
   conversations,
   activeConversationId,
   onSelectConversation,
+  onDeleteConversation,
   mobileOpen = false,
   onMobileClose,
 }: SidebarProps) {
   const items = [
     { name: 'My Learning', icon: BookOpen },
     { name: 'Visual Lab', icon: FlaskConical },
+    { name: 'Cheat Sheets', icon: FileText },
     { name: 'Practice Questions', icon: GraduationCap },
     { name: 'Assessments', icon: ChartNoAxesCombined },
-    { name: 'History', icon: History }
+    { name: 'History', icon: History },
   ]
 
   const isCollapsed = collapsed && !mobileOpen
@@ -93,14 +98,26 @@ export default function Sidebar({
         <div className="sidebar-section recent-section">
           <span className="section-label">RECENT CONVERSATIONS</span>
           {conversations.length ? conversations.map(conversation => (
-            <button
-              className={`recent-item ${conversation.id === activeConversationId ? 'recent-item-active' : ''}`}
-              key={conversation.id}
-              onClick={() => onSelectConversation(conversation)}
-              title={conversation.title}
-            >
-              <MessageSquare size={16} /><span>{conversation.title}</span>
-            </button>
+            <div key={conversation.id} className={`recent-item-row ${conversation.id === activeConversationId ? 'recent-item-active' : ''}`}>
+              <button
+                className="recent-item"
+                onClick={() => onSelectConversation(conversation)}
+                title={conversation.title}
+              >
+                <MessageSquare size={16} /><span>{conversation.title}</span>
+              </button>
+              {onDeleteConversation && (
+                <button
+                  type="button"
+                  className="icon-button recent-delete-btn"
+                  onClick={() => onDeleteConversation(conversation.id)}
+                  aria-label={`Delete conversation ${conversation.title}`}
+                  title="Delete conversation"
+                >
+                  <Trash2 size={13} />
+                </button>
+              )}
+            </div>
           )) : <span className="recent-empty">Your conversations will appear here.</span>}
         </div>
       )}

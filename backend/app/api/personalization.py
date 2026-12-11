@@ -4,12 +4,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.api.questions import get_db
 from app.core.auth import get_current_user
-from app.models.learner import LearnerProfile
+from app.models.conversation import ChatMessage, Conversation
+from app.models.learner import CheatSheet, LearnerProfile, StudySession
 from app.models.question import Attempt, Question
 from app.services.bayesian_knowledge_tracing import trace_mastery
 
@@ -222,3 +223,49 @@ def select_learning_plan(
     profile.updated_at = datetime.now(timezone.utc)
     db.commit()
     return {"profile": serialize_profile(profile), "selected_plan": selected}
+
+
+class ClearHistoryRequest(BaseModel):
+    scope: Literal["chats", "cheat_sheets", "study_sessions"] = "chats"
+
+
+@router.get("/privacy/export")
+def export_learner_data(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    uid = current_user["id"]
+    profile = db.get(LearnerProfile, uid)
+    attempts_count = db.scalar(select(func.count(Attempt.id)).where(Attempt.learner_id == uid)) or 0
+    conversations_count = db.scalar(select(func.count(Conversation.id)).where(Conversation.user_id == uid)) or 0
+    sheets_count = db.scalar(select(func.count(CheatSheet.id)).where(CheatSheet.learner_id == uid)) or 0
+    study_seconds = db.scalar(select(func.coalesce(func.sum(StudySession.active_seconds), 0)).where(StudySession.learner_id == uid)) or 0
+    return {
+        "user_id": uid,
+        "profile": serialize_profile(profile),
+        "records": {
+            "attempts": int(attempts_count),
+            "conversations": int(conversations_count),
+            "cheat_sheets": int(sheets_count),
+            "active_study_seconds": int(study_seconds),
+        },
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@router.post("/privacy/clear-history")
+def clear_learner_history(
+    request: ClearHistoryRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    uid = current_user["id"]
+    if request.scope == "chats":
+        db.execute(delete(ChatMessage).where(ChatMessage.user_id == uid))
+        db.execute(delete(Conversation).where(Conversation.user_id == uid))
+    elif request.scope == "cheat_sheets":
+        db.execute(delete(CheatSheet).where(CheatSheet.learner_id == uid))
+    else:
+        db.execute(delete(StudySession).where(StudySession.learner_id == uid))
+    db.commit()
+    return {"cleared": request.scope}

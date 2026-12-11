@@ -1,13 +1,21 @@
-import { Activity, Target, Clock3, BookOpen, TrendingUp, X } from 'lucide-react'
+import { Activity, Target, Clock3, BookOpen, TrendingUp, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
 import type { LearnerProgress } from '../types/lait'
 
 type AnalyticsPanelProps = {
   progress: LearnerProgress | null
+  collapsed?: boolean
+  onToggle?: () => void
   mobileOpen?: boolean
   onMobileClose?: () => void
 }
 
-export default function AnalyticsPanel({ progress, mobileOpen = false, onMobileClose }: AnalyticsPanelProps) {
+export default function AnalyticsPanel({
+  progress,
+  collapsed = false,
+  onToggle,
+  mobileOpen = false,
+  onMobileClose,
+}: AnalyticsPanelProps) {
   const studyMinutes = Math.round((progress?.study_seconds ?? 0) / 60)
   const formattedScore = progress ? String(Number(progress.score.toFixed(2))) : '--'
   const adaptiveTarget = !progress?.attempts
@@ -17,6 +25,8 @@ export default function AnalyticsPanel({ progress, mobileOpen = false, onMobileC
       : progress.accuracy >= 75
         ? 'Hard (challenge mode)'
         : 'Medium (balanced)'
+  const readiness = progress?.learner_model.exam_readiness
+  const isCollapsed = collapsed && !mobileOpen
 
   const stats = [
     { label: 'Accuracy', icon: Target, value: progress?.attempts ? `${progress.accuracy}%` : '--' },
@@ -26,21 +36,66 @@ export default function AnalyticsPanel({ progress, mobileOpen = false, onMobileC
   ]
 
   return (
-    <aside className={`analytics-panel ${mobileOpen ? 'analytics-mobile-open' : ''}`} aria-label="Learning overview">
-      <div className="analytics-header">
-        <div>
-          <span className="header-eyebrow">YOUR PERFORMANCE</span>
-          <h3>Learning overview</h3>
-        </div>
-        <div className="analytics-header-actions">
-          <Activity size={20} />
-          {onMobileClose && (
-            <button type="button" className="icon-button mobile-drawer-close" onClick={onMobileClose} aria-label="Close learning overview">
-              <X size={19} />
+    <aside
+      className={`analytics-panel ${isCollapsed ? 'analytics-collapsed' : ''} ${mobileOpen ? 'analytics-mobile-open' : ''}`}
+      aria-label="Learning overview"
+    >
+      {isCollapsed ? (
+        <div className="analytics-collapsed-rail">
+          {onToggle && (
+            <button
+              type="button"
+              className="icon-button analytics-toggle"
+              onClick={onToggle}
+              aria-label="Expand learning overview"
+              title="Expand learning overview"
+            >
+              <PanelRightOpen size={19} />
             </button>
           )}
+          {stats.map(({ label, icon: Icon, value }) => (
+            <div className="analytics-mini-stat" key={label} title={`${label}: ${value}`}>
+              <Icon size={16} />
+              <span>{value}</span>
+            </div>
+          ))}
+          {readiness && (
+            <div
+              className="analytics-mini-stat analytics-mini-readiness"
+              title={`Exam readiness: ${readiness.score}/100 (${readiness.band})`}
+            >
+              <Activity size={16} />
+              <span>{readiness.score}</span>
+            </div>
+          )}
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="analytics-header">
+            <div>
+              <span className="header-eyebrow">YOUR PERFORMANCE</span>
+              <h3>Learning overview</h3>
+            </div>
+            <div className="analytics-header-actions">
+              {onToggle && (
+                <button
+                  type="button"
+                  className="icon-button analytics-toggle"
+                  onClick={onToggle}
+                  aria-label="Collapse learning overview"
+                  title="Minimize learning overview"
+                >
+                  <PanelRightClose size={19} />
+                </button>
+              )}
+              {!onToggle && <Activity size={20} />}
+              {onMobileClose && (
+                <button type="button" className="icon-button mobile-drawer-close" onClick={onMobileClose} aria-label="Close learning overview">
+                  <X size={19} />
+                </button>
+              )}
+            </div>
+          </div>
 
       <div className="analytics-stats">
         {stats.map(({ label, icon: Icon, value }) => (
@@ -48,7 +103,7 @@ export default function AnalyticsPanel({ progress, mobileOpen = false, onMobileC
             <div className="stat-icon"><Icon size={18} /></div>
             <span>{label}</span>
             <strong>{value}</strong>
-            <small>{progress?.attempts ? 'From saved attempts' : 'Complete a practice question'}</small>
+            <small>{label === 'Study time' ? 'Active + practice' : progress?.attempts ? 'From saved attempts' : 'Complete a question'}</small>
           </div>
         ))}
       </div>
@@ -56,6 +111,11 @@ export default function AnalyticsPanel({ progress, mobileOpen = false, onMobileC
       <div className="insight-card">
         <div className="insight-heading"><Activity size={17} /><strong>System adaptivity</strong></div>
         <p>Adaptive quiz target: <b>{adaptiveTarget}</b></p>
+        {readiness && (
+          <p className="adaptivity-engine-note">
+            Readiness: <b>{readiness.score}/100</b> ({readiness.band})
+          </p>
+        )}
         <p className="adaptivity-engine-note">
           Engine: {progress?.learner_model.irt.learner_status === 'ready'
             ? 'Rasch IRT + BKT active'
@@ -120,6 +180,8 @@ export default function AnalyticsPanel({ progress, mobileOpen = false, onMobileC
         <p>{progress?.recommendation.reason ?? 'Complete practice questions to build your personalized learning profile.'}</p>
         {progress?.recommendation.subject && <strong className="recommendation-subject">{progress.recommendation.subject}</strong>}
       </div>
+        </>
+      )}
     </aside>
   )
 }

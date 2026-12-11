@@ -16,13 +16,11 @@ def _chunk_text(content: str, max_chars: int = 750) -> list[str]:
         lines = [line.strip() for line in paragraph.splitlines() if line.strip()]
         if not lines:
             continue
-        # If a block has multiple lines (like single-newline separated documents), treat lines or groups of sentences as chunks
         units: list[str] = []
         for line in lines:
             if len(line) <= max_chars:
                 units.append(line)
             else:
-                # Split oversized single lines on sentence boundaries while keeping context cohesive
                 current = ""
                 for sentence in _SENTENCE_SPLIT.split(line):
                     sentence = sentence.strip()
@@ -59,6 +57,7 @@ def retrieve_reference_context(
     query: str,
     limit: int = 3,
     subject: str | None = None,
+    min_overlap: int = 2,
 ) -> tuple[str | None, list[dict]]:
     query_words = set(query_terms(query))
     if not query_words or not KNOWLEDGE_DIRECTORY.exists():
@@ -72,10 +71,10 @@ def retrieve_reference_context(
         subject_match = bool(subject_words and (subject_words & title_words))
         for normalized, terms, present in indexed_chunks:
             overlap = query_words & present
-            if len(overlap) >= 2:
-                score = sum(1 + min(terms.count(term), 3) * 0.2 for term in overlap) / max(len(terms) ** 0.35, 1)
+            if len(overlap) >= min_overlap or (subject_match and len(overlap) >= 1 and min_overlap <= 1):
+                score = sum(1 + min(terms.count(term), 3) * 0.25 for term in overlap) / max(len(terms) ** 0.35, 1)
                 if subject_match:
-                    score *= 1.25
+                    score *= 1.35
                 matches.append((score, title, normalized))
     matches.sort(key=lambda match: (-match[0], match[1]))
     selected = matches[:limit]

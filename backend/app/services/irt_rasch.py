@@ -16,6 +16,22 @@ def _probability(theta: float, difficulty: float) -> float:
     return 1 / (1 + exp(-value))
 
 
+def item_information(theta: float, difficulty: float) -> float:
+    """Fisher information I(theta) = p(1 - p) for Rasch 1PL item selection."""
+    p = _probability(theta, difficulty)
+    return round(p * (1.0 - p), 4)
+
+
+def irt_ability_band(theta: float | None) -> str | None:
+    if theta is None:
+        return None
+    if theta < -1.0:
+        return "foundational"
+    if theta > 1.0:
+        return "advanced"
+    return "intermediate"
+
+
 def _first_responses(rows: tuple[tuple[str, int, bool], ...]) -> tuple[tuple[str, int, bool], ...]:
     seen = set()
     unique = []

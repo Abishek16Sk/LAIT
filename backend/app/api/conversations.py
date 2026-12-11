@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.questions import get_db
@@ -121,3 +121,21 @@ def get_owned_conversation(db: Session, conversation_id: int, user_id: str) -> C
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     return conversation
+
+
+@router.delete("/{conversation_id}")
+def delete_conversation(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    conversation = get_owned_conversation(db, conversation_id, current_user["id"])
+    db.execute(
+        delete(ChatMessage).where(
+            ChatMessage.conversation_id == conversation.id,
+            ChatMessage.user_id == current_user["id"],
+        )
+    )
+    db.delete(conversation)
+    db.commit()
+    return {"deleted": True, "id": conversation_id}

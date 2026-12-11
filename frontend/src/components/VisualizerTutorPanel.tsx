@@ -6,6 +6,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { askTutor, createConversation } from '../services/api'
 import type { ConversationSummary, LearnerProfile } from '../types/lait'
+import { KATEX_OPTIONS, sanitizeMathMarkdown } from '../utils/math'
 
 type VizTurn = {
   role: 'user' | 'assistant'
@@ -26,10 +27,7 @@ type VisualizerTutorPanelProps = {
 }
 
 function normalizeMath(text: string) {
-  return text
-    .replace(/\[latex\]([\s\S]*?)\[\/latex\]/gi, (_m, f: string) => `$${f}$`)
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_m, f: string) => `$$${f}$$`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_m, f: string) => `$${f}$`)
+  return sanitizeMathMarkdown(text)
 }
 
 export default function VisualizerTutorPanel({
@@ -139,7 +137,7 @@ export default function VisualizerTutorPanel({
                 )}
               </div>
               <div className="markdown-body">
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}>
                   {normalizeMath(turn.text)}
                 </ReactMarkdown>
               </div>

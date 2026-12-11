@@ -18,6 +18,12 @@ class BKTParameters:
 
 DEFAULT_BKT_PARAMETERS = BKTParameters()
 
+_DIFFICULTY_PARAMETERS = {
+    "easy": BKTParameters(initial_mastery=0.2, learning=0.09, guess=0.28, slip=0.07),
+    "medium": DEFAULT_BKT_PARAMETERS,
+    "hard": BKTParameters(initial_mastery=0.2, learning=0.13, guess=0.12, slip=0.14),
+}
+
 
 def predict_correct_probability(mastery_probability: float, parameters: BKTParameters = DEFAULT_BKT_PARAMETERS) -> float:
     return mastery_probability * (1 - parameters.slip) + (1 - mastery_probability) * parameters.guess
@@ -41,3 +47,27 @@ def trace_mastery(responses: list[bool], parameters: BKTParameters = DEFAULT_BKT
     for is_correct in responses:
         mastery_probability = update_mastery(mastery_probability, is_correct, parameters)
     return mastery_probability
+
+
+def trace_mastery_continuous(
+    events: list[tuple[bool, str | None, float | None]],
+    parameters: BKTParameters = DEFAULT_BKT_PARAMETERS,
+) -> float:
+    """Continuous BKT estimate weighting item difficulty and gentle retention decay across long gaps."""
+    mastery_probability = parameters.initial_mastery
+    for is_correct, difficulty, days_since_prev in events:
+        if days_since_prev is not None and days_since_prev > 7.0:
+            # Gentle forgetting toward initial prior over multi-week inactivity
+            decay = min(0.25, (days_since_prev - 7.0) * 0.008)
+            mastery_probability = mastery_probability * (1 - decay) + parameters.initial_mastery * decay
+        step_params = _DIFFICULTY_PARAMETERS.get((difficulty or "").lower(), parameters)
+        mastery_probability = update_mastery(mastery_probability, bool(is_correct), step_params)
+    return max(0.0, min(1.0, mastery_probability))
+
+
+def mastery_band(mastery_probability: float) -> str:
+    if mastery_probability < 0.50:
+        return "foundational"
+    if mastery_probability < 0.75:
+        return "developing"
+    return "proficient"

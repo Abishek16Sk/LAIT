@@ -1,9 +1,13 @@
+from collections import defaultdict
 import os
 import threading
+import time
 
 from app.services import gemini
 
 _provider_state = threading.local()
+_perf_lock = threading.Lock()
+_perf_stats: dict[str, dict] = defaultdict(lambda: {"calls": 0, "total_ms": 0.0, "last_ms": 0.0})
 
 
 def active_provider() -> str:
@@ -15,6 +19,33 @@ def active_provider() -> str:
 
 def last_used_provider() -> str:
     return getattr(_provider_state, "provider", active_provider())
+
+
+def last_latency_ms() -> float:
+    return round(float(getattr(_provider_state, "latency_ms", 0.0)), 1)
+
+
+def _record_perf(provider_label: str, elapsed_ms: float) -> None:
+    _provider_state.provider = provider_label
+    _provider_state.latency_ms = elapsed_ms
+    with _perf_lock:
+        bucket = _perf_stats[provider_label]
+        bucket["calls"] += 1
+        bucket["total_ms"] += elapsed_ms
+        bucket["last_ms"] = round(elapsed_ms, 1)
+
+
+def performance_summary() -> list[dict]:
+    with _perf_lock:
+        return [
+            {
+                "provider": key,
+                "calls": val["calls"],
+                "avg_latency_ms": round(val["total_ms"] / val["calls"], 1) if val["calls"] else 0.0,
+                "last_latency_ms": round(val["last_ms"], 1),
+            }
+            for key, val in sorted(_perf_stats.items(), key=lambda item: -item[1]["calls"])
+        ]
 
 
 def _generate_hf(prompt: str) -> str:
@@ -34,6 +65,33 @@ def _hf_available() -> bool:
         return False
 
 
+def generate_structured_content(prompt: str) -> str:
+    """Generate structured content (e.g., cheat sheets) using primary + backup provider."""
+    primary = active_provider()
+    t0 = time.perf_counter()
+    if primary == "gemini":
+        try:
+            reply = gemini.generate_raw_prompt(prompt)
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}", (time.perf_counter() - t0) * 1000)
+            return reply
+        except Exception:
+            if _hf_available():
+                reply = _generate_hf(prompt)
+                _record_perf("huggingface:fallback", (time.perf_counter() - t0) * 1000)
+                return reply
+            raise
+    try:
+        reply = _generate_hf(prompt)
+        _record_perf("huggingface", (time.perf_counter() - t0) * 1000)
+        return reply
+    except Exception:
+        if os.getenv("GEMINI_API_KEY"):
+            reply = gemini.generate_raw_prompt(prompt)
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}:fallback", (time.perf_counter() - t0) * 1000)
+            return reply
+        raise
+
+
 def generate_tutor_response(
     message: str,
     subject: str | None = None,
@@ -45,29 +103,30 @@ def generate_tutor_response(
     prompt = gemini.build_tutor_prompt(
         message, subject, learner_context, retrieved_context, tutoring_decision
     )
+    t0 = time.perf_counter()
     if primary == "gemini":
         try:
             reply = gemini.generate_tutor_response(
                 message, subject, learner_context, retrieved_context, tutoring_decision
             )
-            _provider_state.provider = f"gemini:{gemini.last_used_gemini_model()}"
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}", (time.perf_counter() - t0) * 1000)
             return reply
         except Exception:
             if _hf_available():
                 reply = _generate_hf(prompt)
-                _provider_state.provider = "huggingface:fallback"
+                _record_perf("huggingface:fallback", (time.perf_counter() - t0) * 1000)
                 return reply
             raise
     try:
         reply = _generate_hf(prompt)
-        _provider_state.provider = "huggingface"
+        _record_perf("huggingface", (time.perf_counter() - t0) * 1000)
         return reply
     except Exception:
         if os.getenv("GEMINI_API_KEY"):
             reply = gemini.generate_tutor_response(
                 message, subject, learner_context, retrieved_context, tutoring_decision
             )
-            _provider_state.provider = f"gemini:{gemini.last_used_gemini_model()}:fallback"
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}:fallback", (time.perf_counter() - t0) * 1000)
             return reply
         raise
 
@@ -81,25 +140,26 @@ def generate_reasoning_feedback(question: str, expected_explanation: str | None,
         f"Question: {question}\nAnswer-key result: {status}\nSource explanation: {expected_explanation or 'Not provided'}\n"
         f"Learner reasoning: {reasoning}"
     )
+    t0 = time.perf_counter()
     if primary == "gemini":
         try:
             reply = gemini.generate_reasoning_feedback(question, expected_explanation, reasoning, is_correct)
-            _provider_state.provider = f"gemini:{gemini.last_used_gemini_model()}"
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}", (time.perf_counter() - t0) * 1000)
             return reply
         except Exception:
             if _hf_available():
                 reply = _generate_hf(prompt)
-                _provider_state.provider = "huggingface:fallback"
+                _record_perf("huggingface:fallback", (time.perf_counter() - t0) * 1000)
                 return reply
             raise
     try:
         reply = _generate_hf(prompt)
-        _provider_state.provider = "huggingface"
+        _record_perf("huggingface", (time.perf_counter() - t0) * 1000)
         return reply
     except Exception:
         if os.getenv("GEMINI_API_KEY"):
             reply = gemini.generate_reasoning_feedback(question, expected_explanation, reasoning, is_correct)
-            _provider_state.provider = f"gemini:{gemini.last_used_gemini_model()}:fallback"
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}:fallback", (time.perf_counter() - t0) * 1000)
             return reply
         raise
 
@@ -110,24 +170,25 @@ def generate_question_explanation(question: str, question_type: str, options: li
         "Explain this verified GATE DA answer step by step. Treat the answer key as authoritative and state any limitation.\n\n"
         f"Question type: {question_type}\nQuestion: {question}\nOptions: {options}\nVerified answer key: {answer}"
     )
+    t0 = time.perf_counter()
     if primary == "gemini":
         try:
             reply = gemini.generate_question_explanation(question, question_type, options, answer)
-            _provider_state.provider = f"gemini:{gemini.last_used_gemini_model()}"
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}", (time.perf_counter() - t0) * 1000)
             return reply
         except Exception:
             if _hf_available():
                 reply = _generate_hf(prompt)
-                _provider_state.provider = "huggingface:fallback"
+                _record_perf("huggingface:fallback", (time.perf_counter() - t0) * 1000)
                 return reply
             raise
     try:
         reply = _generate_hf(prompt)
-        _provider_state.provider = "huggingface"
+        _record_perf("huggingface", (time.perf_counter() - t0) * 1000)
         return reply
     except Exception:
         if os.getenv("GEMINI_API_KEY"):
             reply = gemini.generate_question_explanation(question, question_type, options, answer)
-            _provider_state.provider = f"gemini:{gemini.last_used_gemini_model()}:fallback"
+            _record_perf(f"gemini:{gemini.last_used_gemini_model()}:fallback", (time.perf_counter() - t0) * 1000)
             return reply
         raise

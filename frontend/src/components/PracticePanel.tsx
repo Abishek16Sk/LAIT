@@ -7,6 +7,7 @@ import rehypeKatex from 'rehype-katex'
 import { fetchAdaptiveQuestions, fetchQuestions, fetchSubjects, requestQuestionExplanation, requestReasoningFeedback, submitAnswer } from '../services/api'
 import type { AnswerResult, Question, QuestionDifficulty } from '../types/lait'
 import MathText from './MathText'
+import { KATEX_OPTIONS, sanitizeMathMarkdown } from '../utils/math'
 
 type PracticeDifficultyMode = 'adaptive' | 'all' | 'easy' | 'medium' | 'hard'
 
@@ -15,10 +16,7 @@ function optionText(option: string | { text?: string; label?: string }) {
 }
 
 function normalizeMath(text: string) {
-  return text
-    .replace(/\[latex\]([\s\S]*?)\[\/latex\]/gi, (_m, f: string) => `$${f}$`)
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_m, f: string) => `$$${f}$$`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_m, f: string) => `$${f}$`)
+  return sanitizeMathMarkdown(text)
 }
 
 export default function PracticePanel({ onAttempt }: { onAttempt: () => void }) {
@@ -298,7 +296,7 @@ export default function PracticePanel({ onAttempt }: { onAttempt: () => void }) 
               {generatedExplanation && (
                 <div className="answer-explanation markdown-body">
                   <strong>LAIT explanation:</strong>
-                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}>
                     {normalizeMath(generatedExplanation)}
                   </ReactMarkdown>
                 </div>
@@ -311,7 +309,7 @@ export default function PracticePanel({ onAttempt }: { onAttempt: () => void }) 
               )}
               {feedback && (
                 <div className="gemini-feedback markdown-body">
-                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}>
                     {normalizeMath(feedback)}
                   </ReactMarkdown>
                 </div>

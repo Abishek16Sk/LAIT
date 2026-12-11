@@ -19,7 +19,9 @@ from app.services.tutor_provider import (
     generate_question_explanation,
     generate_reasoning_feedback,
     generate_tutor_response,
+    last_latency_ms,
     last_used_provider,
+    performance_summary,
 )
 from app.services.tutoring_policy import choose_tutoring_decision
 from app.services.text_relevance import query_terms
@@ -218,6 +220,7 @@ def tutor_chat(
     return {
         "response": response,
         "provider": last_used_provider(),
+        "latency_ms": last_latency_ms(),
         "teaching_mode": teaching_decision["mode"],
         "teaching_reason": "; ".join(reason_parts) + ".",
         "sources": sources,
@@ -288,3 +291,11 @@ def question_explanation(
     except Exception as error:
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
     return {"explanation": explanation, "provider": last_used_provider()}
+
+
+@router.get("/performance")
+def tutor_performance(current_user: dict = Depends(get_current_user)):
+    return {
+        "configured_provider": active_provider(),
+        "benchmarks": performance_summary(),
+    }

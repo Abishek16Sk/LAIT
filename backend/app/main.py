@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 
@@ -7,17 +8,32 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app.api.progress import router as progress_router
+from app.api.cheat_sheets import router as cheat_sheets_router
 from app.api.conversations import router as conversations_router
 from app.api.personalization import router as personalization_router
+from app.api.progress import router as progress_router
 from app.api.questions import router as questions_router
 from app.api.tutor import router as tutor_router
-from app.core.database import engine
+from app.core.database import Base, engine
+import app.models.conversation  # noqa: F401
+import app.models.learner  # noqa: F401
+import app.models.question  # noqa: F401
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception:
+        pass
+    yield
+
 
 app = FastAPI(
     title="LAIT API",
     description="Learner-Adaptive AI Tutor for GATE DA",
-    version="0.2.0"
+    version="0.3.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -35,6 +51,7 @@ app.include_router(progress_router)
 app.include_router(conversations_router)
 app.include_router(personalization_router)
 app.include_router(tutor_router)
+app.include_router(cheat_sheets_router)
 
 
 @app.get("/")
@@ -45,7 +62,7 @@ def root():
     return {
         "application": "LAIT",
         "status": "running",
-        "version": "0.2.0"
+        "version": "0.3.0"
     }
 
 

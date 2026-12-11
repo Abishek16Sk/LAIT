@@ -9,6 +9,7 @@ import ChatInput from './ChatInput'
 import { askTutor, createConversation, fetchConversationMessages } from '../services/api'
 import { speakLaitText } from '../services/speech'
 import type { ConversationSummary, LearnerProfile } from '../types/lait'
+import { KATEX_OPTIONS, sanitizeMathMarkdown } from '../utils/math'
 
 type ChatMessage = {
   role: 'user' | 'assistant'
@@ -28,10 +29,7 @@ type ChatWindowProps = {
 }
 
 function renderableMath(text: string) {
-  return text
-    .replace(/\[latex\]([\s\S]*?)\[\/latex\]/gi, (_match, formula: string) => `$${formula}$`)
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_match, formula: string) => `$$${formula}$$`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, formula: string) => `$${formula}$`)
+  return sanitizeMathMarkdown(text)
 }
 
 export default function ChatWindow({ page, onNavigate, profile, conversationId, onConversationUpdate }: ChatWindowProps) {
@@ -150,7 +148,7 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
               {message.teachingMode && <span className="explain-badge">Mode: {message.teachingMode}</span>}
             </div>
             <div className="markdown-body">
-              <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>{renderableMath(message.text)}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}>{renderableMath(message.text)}</ReactMarkdown>
             </div>
             {message.teachingReason && <p className="explain-rationale">Why this response: {message.teachingReason}</p>}
             {message.role === 'assistant' && <button className="speak-response" onClick={() => {

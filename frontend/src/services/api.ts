@@ -1,5 +1,17 @@
-import type { AdaptiveQuestionSet, AnswerResult, LearnerProgress, Question, TutorChatResponse } from '../types/lait'
-import type { ConversationSummary, LearnerProfile, LearningPlan, SavedChatMessage, StudyPlanScenario } from '../types/lait'
+import type {
+  AdaptiveQuestionSet,
+  AnswerResult,
+  CheatSheetItem,
+  CheatSheetTier,
+  ConversationSummary,
+  LearnerProfile,
+  LearnerProgress,
+  LearningPlan,
+  Question,
+  SavedChatMessage,
+  StudyPlanScenario,
+  TutorChatResponse,
+} from '../types/lait'
 import { currentAccessToken, currentUserId } from './auth'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
@@ -59,6 +71,14 @@ export async function fetchProgress() {
   return request<LearnerProgress>(`/api/learners/${encodeURIComponent(id)}/progress`)
 }
 
+export async function recordStudyTime(activityType: string, subject?: string, activeSeconds = 30) {
+  const id = await currentUserId()
+  return request<{ recorded: boolean; active_study_seconds: number }>(`/api/learners/${encodeURIComponent(id)}/study-time`, {
+    method: 'POST',
+    body: JSON.stringify({ activity_type: activityType, subject, active_seconds: activeSeconds }),
+  })
+}
+
 export function fetchConversations() {
   return request<{ conversations: ConversationSummary[] }>('/api/conversations')
 }
@@ -67,6 +87,12 @@ export function createConversation(firstMessage: string) {
   return request<{ conversation: ConversationSummary; user_message_id: number }>('/api/conversations', {
     method: 'POST',
     body: JSON.stringify({ first_message: firstMessage }),
+  })
+}
+
+export function deleteConversation(conversationId: number) {
+  return request<{ deleted: boolean; id: number }>(`/api/conversations/${conversationId}`, {
+    method: 'DELETE',
   })
 }
 
@@ -107,6 +133,50 @@ export function requestQuestionExplanation(questionId: number) {
     method: 'POST',
     body: JSON.stringify({ question_id: questionId, learner_id }),
   }))
+}
+
+export function fetchCheatSheets() {
+  return request<{ cheat_sheets: CheatSheetItem[] }>('/api/cheat-sheets')
+}
+
+export function generateCheatSheet(options: {
+  subject: string
+  learnerTier: CheatSheetTier
+  focusNote?: string
+}) {
+  return request<{ cheat_sheet: CheatSheetItem }>('/api/cheat-sheets/generate', {
+    method: 'POST',
+    body: JSON.stringify({
+      subject: options.subject,
+      learner_tier: options.learnerTier,
+      focus_note: options.focusNote?.trim() || undefined,
+    }),
+  })
+}
+
+export async function downloadCheatSheetPdf(sheetId: number, filename = 'LAIT_cheat_sheet.pdf') {
+  const token = await currentAccessToken()
+  const response = await fetch(`${baseUrl}/api/cheat-sheets/${sheetId}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!response.ok) {
+    throw new Error(`Could not download PDF (${response.status})`)
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export function deleteCheatSheet(sheetId: number) {
+  return request<{ deleted: boolean; id: number }>(`/api/cheat-sheets/${sheetId}`, {
+    method: 'DELETE',
+  })
 }
 
 export function fetchLearnerProfile() {

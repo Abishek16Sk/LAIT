@@ -1,10 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { Activity, BookOpen, BrainCircuit, ChartNoAxesCombined, FlaskConical, GraduationCap, Menu, MessageSquarePlus } from 'lucide-react'
+import { Activity, BookOpen, BrainCircuit, ChartNoAxesCombined, FileText, FlaskConical, Menu, MessageSquarePlus } from 'lucide-react'
 import Sidebar from '../components/Sidebar'
 import AnalyticsPanel from '../components/AnalyticsPanel'
 import Onboarding from './Onboarding'
-import { fetchProgress } from '../services/api'
-import { fetchConversations } from '../services/api'
+import { deleteConversation, fetchConversations, fetchProgress, recordStudyTime } from '../services/api'
 import type { ConversationSummary, LearnerProfile, LearnerProgress } from '../types/lait'
 
 const ChatWindow = lazy(() => import('../components/ChatWindow'))
@@ -13,6 +12,7 @@ const AssessmentPanel = lazy(() => import('../components/AssessmentPanel'))
 const HistoryPanel = lazy(() => import('../components/HistoryPanel'))
 const LearningPlanPanel = lazy(() => import('./LearningPlanPanel'))
 const VisualLab = lazy(() => import('./VisualLab'))
+const CheatSheetPanel = lazy(() => import('./CheatSheetPanel'))
 
 type DashboardProps = {
   profile: LearnerProfile
@@ -24,6 +24,7 @@ type DashboardProps = {
 export default function Dashboard({ profile, email, onProfileChange, onSignOut }: DashboardProps) {
   const [active, setActive] = useState('My Learning')
   const [collapsed, setCollapsed] = useState(false)
+  const [rightCollapsed, setRightCollapsed] = useState(false)
   const [editingProfile, setEditingProfile] = useState(false)
   const [progress, setProgress] = useState<LearnerProgress | null>(null)
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
@@ -47,6 +48,26 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
   useEffect(() => {
     void fetchConversations().then(result => setConversations(result.conversations)).catch(() => setConversations([]))
   }, [])
+
+  // Track active study time every 45 seconds when tab is visible
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      const activity = active === 'Visual Lab'
+        ? 'visual_lab'
+        : active === 'Cheat Sheets'
+          ? 'cheat_sheets'
+          : active === 'Assessments'
+            ? 'assessment'
+            : active === 'Practice Questions'
+              ? 'practice'
+              : 'tutor'
+      void recordStudyTime(activity, profile.focus_subject, 45)
+        .then(() => void loadProgress())
+        .catch(() => {})
+    }, 45000)
+    return () => window.clearInterval(timer)
+  }, [active, loadProgress, profile.focus_subject])
 
   const handleNavigate = (page: string) => {
     setMobileNavOpen(false)
@@ -74,6 +95,18 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
       .sort((left, right) => right.updated_at.localeCompare(left.updated_at)))
   }
 
+  const handleDeleteConversation = (conversationId: number) => {
+    void deleteConversation(conversationId)
+      .then(() => {
+        setConversations(previous => previous.filter(item => item.id !== conversationId))
+        if (activeConversationId === conversationId) {
+          setActiveConversationId(null)
+          setActive('New Chat')
+        }
+      })
+      .catch(() => {})
+  }
+
   const handleStartQuizFromLab = (subject: string) => {
     setQuizSubject(subject)
     setActive('Assessments')
@@ -84,8 +117,8 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
 
   const mobileTabs = [
     { id: 'My Learning', label: 'Plan', icon: BookOpen },
-    { id: 'Visual Lab', label: 'Visual Lab', icon: FlaskConical },
-    { id: 'Practice Questions', label: 'Practice', icon: GraduationCap },
+    { id: 'Visual Lab', label: 'Visuals', icon: FlaskConical },
+    { id: 'Cheat Sheets', label: 'Sheets', icon: FileText },
     { id: 'Assessments', label: 'Quiz', icon: ChartNoAxesCombined },
     { id: 'New Chat', label: 'Chat', icon: MessageSquarePlus },
   ]
@@ -140,6 +173,7 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
           setActiveConversationId(conversation.id)
           setMobileNavOpen(false)
         }}
+        onDeleteConversation={handleDeleteConversation}
         mobileOpen={mobileNavOpen}
         onMobileClose={() => setMobileNavOpen(false)}
       />
@@ -165,6 +199,8 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
                   onConversationUpdate={handleBackgroundConversationUpdate}
                   onStartQuiz={handleStartQuizFromLab}
                 />
+              : active === 'Cheat Sheets'
+                ? <CheatSheetPanel progress={progress} />
               : active === 'Practice Questions'
                 ? <PracticePanel onAttempt={() => void loadProgress()} />
                 : active === 'Assessments'
@@ -177,6 +213,8 @@ export default function Dashboard({ profile, email, onProfileChange, onSignOut }
 
       <AnalyticsPanel
         progress={progress}
+        collapsed={rightCollapsed}
+        onToggle={() => setRightCollapsed(previous => !previous)}
         mobileOpen={mobileStatsOpen}
         onMobileClose={() => setMobileStatsOpen(false)}
       />

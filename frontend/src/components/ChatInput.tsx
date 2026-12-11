@@ -41,6 +41,14 @@ export default function ChatInput({ onSend, disabled = false }: ChatInputProps) 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const voiceModeRef = useRef(false)
   const processingVoiceRef = useRef(false)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(180, Math.max(46, el.scrollHeight))}px`
+  }, [message])
 
   const submit = () => {
     if (!message.trim()) return
@@ -176,6 +184,7 @@ export default function ChatInput({ onSend, disabled = false }: ChatInputProps) 
   return <div className="composer-wrapper">
     <div className="composer">
       <textarea
+        ref={textareaRef}
         value={message}
         onChange={event => setMessage(event.target.value)}
         onKeyDown={event => {
@@ -185,6 +194,7 @@ export default function ChatInput({ onSend, disabled = false }: ChatInputProps) 
           }
         }}
         placeholder="Ask LAIT anything about your studies..."
+        aria-label="Ask LAIT anything about your studies"
         rows={1}
         disabled={disabled}
       />

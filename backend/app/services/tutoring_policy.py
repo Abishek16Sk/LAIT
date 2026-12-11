@@ -40,6 +40,13 @@ def choose_tutoring_decision(message: str, learner_state: dict) -> dict:
             "Use this only to choose an initial explanation depth; let topic-specific BKT evidence and the learner's current request take precedence, and adjust from their response."
         )
 
+    readiness = learner_state.get("exam_readiness") or {}
+    readiness_guidance = ""
+    if readiness.get("band") and readiness.get("score"):
+        readiness_guidance = (
+            f"Overall exam readiness: {readiness['band']} ({readiness['score']}/100, profile: {readiness.get('archetype_label', 'Learner')})."
+        )
+
     instructions = {
         "explain": "Teach the requested concept at an appropriate level, starting with an intuition and then the key formal idea. Finish with one brief check-for-understanding question when useful.",
         "guide": "Help the learner work through the current problem with one progressive hint or a short guiding question before showing a full solution. If they explicitly ask for the solution, provide it.",
@@ -54,5 +61,6 @@ def choose_tutoring_decision(message: str, learner_state: dict) -> dict:
         "instruction": instructions[mode],
         "learner_evidence": topic_guidance,
         "irt_evidence": ability_guidance,
+        "readiness_evidence": readiness_guidance,
         "mastery_source": "deterministic_attempt_summary",
     }
