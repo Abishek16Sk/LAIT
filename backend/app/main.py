@@ -14,6 +14,7 @@ from app.api.personalization import router as personalization_router
 from app.api.progress import router as progress_router
 from app.api.questions import router as questions_router
 from app.api.tutor import router as tutor_router
+from app.api.voice import router as voice_router
 from app.core.database import Base, engine
 import app.models.conversation  # noqa: F401
 import app.models.learner  # noqa: F401
@@ -52,6 +53,7 @@ app.include_router(conversations_router)
 app.include_router(personalization_router)
 app.include_router(tutor_router)
 app.include_router(cheat_sheets_router)
+app.include_router(voice_router)
 
 
 @app.get("/")

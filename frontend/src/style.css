@@ -694,6 +694,15 @@ button {
   line-height: 1.6;
 }
 
+.voice-interrupt-btn {
+  margin-top: 10px;
+  border-color: #3c6fb5;
+  background: #172d50;
+  color: #dbeafe;
+  border-radius: 999px;
+  padding: 9px 16px;
+}
+
 .voice-end-button {
   display: inline-flex;
   align-items: center;
@@ -721,12 +730,23 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 5px 10px;
   color: #9db8e6;
   background: #141c2b;
   border: 1px solid #29354a;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 11.5px;
+}
+
+.speak-response:hover {
+  border-color: #4f7ec9;
+  color: #e2eeff;
+}
+
+.speak-response-active {
+  color: #a7f3d0;
+  background: #112a24;
+  border-color: #10b981;
 }
 
 .retrieved-sources {

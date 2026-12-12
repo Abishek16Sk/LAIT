@@ -107,6 +107,7 @@ export function askTutor(
   conversationId?: number,
   userMessageId?: number,
   visualizationContext?: string,
+  liveVoice = false,
 ) {
   return request<TutorChatResponse>('/api/tutor/chat', {
     method: 'POST',
@@ -117,6 +118,7 @@ export function askTutor(
       visualization_context: visualizationContext,
       conversation_id: conversationId,
       user_message_id: userMessageId,
+      live_voice: liveVoice,
     }),
   })
 }
@@ -199,4 +201,32 @@ export function selectLearningPlan(scenario: StudyPlanScenario['id']) {
     method: 'POST',
     body: JSON.stringify({ scenario }),
   })
+}
+
+export function fetchVoiceStatus() {
+  return request<{ configured: boolean; voice_name: string; voice_id: string; model_id: string }>('/api/voice/status')
+}
+
+export async function synthesizeLaitVoiceAudio(text: string, signal?: AbortSignal): Promise<Blob> {
+  const token = await currentAccessToken()
+  const response = await fetch(`${baseUrl}/api/voice/speak`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ text }),
+    signal,
+  })
+  if (!response.ok) {
+    let detail = `LAIT voice request failed (${response.status})`
+    try {
+      const payload = (await response.json()) as { detail?: string }
+      if (payload?.detail) detail = payload.detail
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(detail)
+  }
+  return response.blob()
 }

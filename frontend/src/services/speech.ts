@@ -1,34 +1,100 @@
-const preferredVoicePattern = /female|woman|samantha|zira|aria|jenny|heera|veena|priya|kalpana|neerja|lekha|sangeeta|sonia|kavya|anuja|raveena/i
+import { synthesizeLaitVoiceAudio } from './api'
 
-export function selectLaitVoice(voices: SpeechSynthesisVoice[]) {
-  const english = voices.filter(voice => voice.lang.toLowerCase().startsWith('en'))
-  const indianEnglish = english.filter(voice => voice.lang.toLowerCase().includes('en-in'))
-  return indianEnglish.find(voice => preferredVoicePattern.test(voice.name))
-    ?? english.find(voice => preferredVoicePattern.test(voice.name))
-    ?? indianEnglish[0]
-    ?? english[0]
-    ?? voices[0]
-    ?? null
+export type SpeakLaitOptions = {
+  onStart?: () => void
+  onEnd?: () => void
+  onError?: (message: string) => void
+}
+
+let activeAudio: HTMLAudioElement | null = null
+let activeObjectUrl: string | null = null
+let activeAbortController: AbortController | null = null
+let playbackSequence = 0
+
+function releaseActiveResources() {
+  if (activeAbortController) {
+    activeAbortController.abort()
+    activeAbortController = null
+  }
+  if (activeAudio) {
+    activeAudio.onended = null
+    activeAudio.onerror = null
+    activeAudio.pause()
+    activeAudio.src = ''
+    activeAudio = null
+  }
+  if (activeObjectUrl) {
+    URL.revokeObjectURL(activeObjectUrl)
+    activeObjectUrl = null
+  }
+}
+
+export function stopLaitVoice() {
+  playbackSequence += 1
+  releaseActiveResources()
 }
 
 export function cleanSpeechText(text: string) {
   return text
-    .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
+    .replace(/```[\s\S]*?```/g, ' Code example shown on screen. ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1 over $2')
+    .replace(/\\(?:boldsymbol|mathbf|mathrm|mathit|mathbb|text)\s*\{([^{}]+)\}/g, '$1')
     .replace(/\$\$?([\s\S]*?)\$\$?/g, '$1')
-    .replace(/[`*_#>|]/g, ' ')
+    .replace(/[`*_#>|{}]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-export function speakLaitText(text: string, onEnd?: () => void) {
-  if (!('speechSynthesis' in window)) return false
-  const utterance = new SpeechSynthesisUtterance(cleanSpeechText(text))
-  utterance.voice = selectLaitVoice(window.speechSynthesis.getVoices())
-  utterance.lang = utterance.voice?.lang || 'en-IN'
-  utterance.rate = 0.94
-  utterance.pitch = 1.08
-  if (onEnd) utterance.onend = onEnd
-  window.speechSynthesis.speak(utterance)
-  return true
+export async function speakLaitText(
+  text: string,
+  optionsOrOnEnd?: SpeakLaitOptions | (() => void),
+): Promise<boolean> {
+  const options: SpeakLaitOptions = typeof optionsOrOnEnd === 'function'
+    ? { onEnd: optionsOrOnEnd }
+    : (optionsOrOnEnd ?? {})
+
+  stopLaitVoice()
+  const seq = playbackSequence
+  const spoken = cleanSpeechText(text)
+  if (!spoken) {
+    options.onError?.('Nothing to read aloud.')
+    return false
+  }
+
+  const controller = new AbortController()
+  activeAbortController = controller
+
+  try {
+    const audioBlob = await synthesizeLaitVoiceAudio(spoken, controller.signal)
+    if (seq !== playbackSequence) return false
+
+    const objectUrl = URL.createObjectURL(audioBlob)
+    const audio = new Audio(objectUrl)
+    activeObjectUrl = objectUrl
+    activeAudio = audio
+    activeAbortController = null
+
+    audio.onended = () => {
+      if (seq !== playbackSequence) return
+      releaseActiveResources()
+      options.onEnd?.()
+    }
+    audio.onerror = () => {
+      if (seq !== playbackSequence) return
+      releaseActiveResources()
+      options.onError?.('Could not play LAIT voice audio in this browser.')
+    }
+
+    await audio.play()
+    if (seq !== playbackSequence) return false
+    options.onStart?.()
+    return true
+  } catch (cause) {
+    if (controller.signal.aborted || seq !== playbackSequence) return false
+    releaseActiveResources()
+    const message = cause instanceof Error ? cause.message : 'LAIT voice is unavailable.'
+    options.onError?.(message)
+    return false
+  }
 }

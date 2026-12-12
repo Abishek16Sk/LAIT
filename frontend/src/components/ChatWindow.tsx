@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle, Volume2, ChartNoAxesCombined } from 'lucide-react'
+import { BrainCircuit, BookOpen, Target, GraduationCap, LoaderCircle, Square, Volume2, ChartNoAxesCombined } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -7,7 +7,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import ChatInput from './ChatInput'
 import { askTutor, createConversation, fetchConversationMessages } from '../services/api'
-import { speakLaitText } from '../services/speech'
+import { speakLaitText, stopLaitVoice } from '../services/speech'
 import type { ConversationSummary, LearnerProfile } from '../types/lait'
 import { KATEX_OPTIONS, sanitizeMathMarkdown } from '../utils/math'
 
@@ -37,14 +37,29 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
   const [sending, setSending] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [error, setError] = useState('')
+  const [speakingIndex, setSpeakingIndex] = useState<number | null>(null)
+  const [speechState, setSpeechState] = useState<'idle' | 'loading' | 'playing'>('idle')
   const skipLoadId = useRef<number | null>(null)
+  const conversationIdRef = useRef<number | null>(conversationId)
+  const requestSeqRef = useRef(0)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    conversationIdRef.current = conversationId
+  }, [conversationId])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, sending])
 
+  useEffect(() => () => {
+    stopLaitVoice()
+  }, [])
+
   useEffect(() => {
+    stopLaitVoice()
+    setSpeakingIndex(null)
+    setSpeechState('idle')
     setError('')
     if (conversationId === null) {
       setMessages([])
@@ -70,23 +85,37 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
     return () => { active = false }
   }, [conversationId])
 
-  const sendMessage = async (message: string): Promise<string | undefined> => {
-    if (sending) return undefined
+  const sendMessage = async (
+    message: string,
+    options?: { liveVoice?: boolean },
+  ): Promise<{ text: string; spoken?: string } | undefined> => {
+    const isLiveVoice = Boolean(options?.liveVoice)
+    if (sending && !isLiveVoice) return undefined
+    const reqSeq = ++requestSeqRef.current
     setMessages((previous) => [...previous, { role: 'user', text: message }])
     setSending(true)
     setError('')
     try {
-      let targetConversationId = conversationId
+      let targetConversationId = conversationIdRef.current
       let userMessageId: number | undefined
       if (targetConversationId === null) {
         const created = await createConversation(message)
         targetConversationId = created.conversation.id
+        conversationIdRef.current = targetConversationId
         userMessageId = created.user_message_id
         skipLoadId.current = targetConversationId
         onConversationUpdate(created.conversation)
       }
       const learnerContext = `Learner's strongest subject: ${profile.strongest_subject}. Current focus: ${profile.focus_subject}. Preferred style: ${profile.preferred_learning_style}. Weekly study target: ${profile.weekly_study_hours} hours.`
-      const response = await askTutor(message, undefined, learnerContext, targetConversationId, userMessageId)
+      const response = await askTutor(
+        message,
+        undefined,
+        learnerContext,
+        targetConversationId,
+        userMessageId,
+        undefined,
+        isLiveVoice,
+      )
       setMessages((previous) => [...previous, {
         role: 'assistant',
         text: response.response,
@@ -95,12 +124,17 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
         sources: response.sources,
       }])
       onConversationUpdate(response.conversation)
-      return response.response
+      if (reqSeq !== requestSeqRef.current) return undefined
+      return { text: response.response, spoken: response.spoken_response }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'LAIT tutor is unavailable.')
+      if (reqSeq === requestSeqRef.current) {
+        setError(cause instanceof Error ? cause.message : 'LAIT tutor is unavailable.')
+      }
       return undefined
     } finally {
-      setSending(false)
+      if (reqSeq === requestSeqRef.current) {
+        setSending(false)
+      }
     }
   }
 
@@ -151,10 +185,50 @@ export default function ChatWindow({ page, onNavigate, profile, conversationId, 
               <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}>{renderableMath(message.text)}</ReactMarkdown>
             </div>
             {message.teachingReason && <p className="explain-rationale">Why this response: {message.teachingReason}</p>}
-            {message.role === 'assistant' && <button className="speak-response" onClick={() => {
-              window.speechSynthesis?.cancel()
-              speakLaitText(message.text)
-            }} aria-label="Read response aloud"><Volume2 size={15} /> Read aloud</button>}
+            {message.role === 'assistant' && (() => {
+              const isThisSpeaking = speakingIndex === index && speechState !== 'idle'
+              const isLoading = speakingIndex === index && speechState === 'loading'
+              const isPlaying = speakingIndex === index && speechState === 'playing'
+              return (
+                <button
+                  type="button"
+                  className={`speak-response ${isThisSpeaking ? 'speak-response-active' : ''}`}
+                  onClick={() => {
+                    if (isThisSpeaking) {
+                      stopLaitVoice()
+                      setSpeakingIndex(null)
+                      setSpeechState('idle')
+                      return
+                    }
+                    setError('')
+                    setSpeakingIndex(index)
+                    setSpeechState('loading')
+                    void speakLaitText(message.text, {
+                      onStart: () => {
+                        setSpeakingIndex(index)
+                        setSpeechState('playing')
+                      },
+                      onEnd: () => {
+                        setSpeakingIndex(prev => (prev === index ? null : prev))
+                        setSpeechState('idle')
+                      },
+                      onError: (msg) => {
+                        setSpeakingIndex(prev => (prev === index ? null : prev))
+                        setSpeechState('idle')
+                        setError(msg)
+                      },
+                    })
+                  }}
+                  aria-label={isPlaying ? 'Stop LAIT voice' : 'Read response aloud with LAIT voice'}
+                >
+                  {isLoading
+                    ? <><LoaderCircle className="spin" size={15} /> Loading LAIT voice…</>
+                    : isPlaying
+                      ? <><Square size={14} /> Stop audio</>
+                      : <><Volume2 size={15} /> Read aloud</>}
+                </button>
+              )
+            })()}
             {message.sources && message.sources.length > 0 && <div className="retrieved-sources">
               <span>Study references</span>
               {message.sources.map((source, sourceIndex) => <a key={`${source.label}-${sourceIndex}`} href={source.url || undefined} target={source.url ? '_blank' : undefined} rel="noreferrer">

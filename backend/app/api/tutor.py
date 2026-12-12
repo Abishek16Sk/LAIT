@@ -25,6 +25,7 @@ from app.services.tutor_provider import (
 )
 from app.services.tutoring_policy import choose_tutoring_decision
 from app.services.text_relevance import query_terms
+from app.services.voice import extract_live_voice_parts
 
 router = APIRouter(prefix="/api/tutor", tags=["Tutor"])
 
@@ -36,6 +37,7 @@ class TutorMessage(BaseModel):
     visualization_context: str | None = Field(default=None, max_length=4000)
     conversation_id: int | None = Field(default=None, gt=0)
     user_message_id: int | None = Field(default=None, gt=0)
+    live_voice: bool = False
 
 
 class ReasoningFeedbackRequest(BaseModel):
@@ -181,12 +183,13 @@ def tutor_chat(
     )
     learner_context = "\n".join(item for item in (request.learner_context, viz_context, state_context) if item)
     try:
-        response = generate_tutor_response(
+        raw_response = generate_tutor_response(
             request.message,
             request.subject,
             learner_context,
             retrieved_context,
             teaching_decision,
+            live_voice=request.live_voice,
         )
     except RuntimeError as error:
         if created_user_message is not None:
@@ -198,6 +201,13 @@ def tutor_chat(
             db.delete(created_user_message)
             db.commit()
         raise HTTPException(status_code=503, detail=gemini_error_detail(error)) from error
+
+    spoken_response: str | None = None
+    if request.live_voice:
+        response, spoken_response = extract_live_voice_parts(raw_response)
+    else:
+        response = raw_response
+
     db.add(ChatMessage(
         conversation_id=conversation.id,
         user_id=current_user["id"],
@@ -217,7 +227,7 @@ def tutor_chat(
         reason_parts.append("grounded in live visualization parameters")
     if sources:
         reason_parts.append(f"supported by {len(sources)} LAIT study reference(s)")
-    return {
+    payload = {
         "response": response,
         "provider": last_used_provider(),
         "latency_ms": last_latency_ms(),
@@ -227,6 +237,9 @@ def tutor_chat(
         "retrieval": "reference_question_bank_and_chat_history",
         "conversation": serialize_conversation(conversation),
     }
+    if spoken_response is not None:
+        payload["spoken_response"] = spoken_response
+    return payload
 
 
 @router.post("/answer-feedback")

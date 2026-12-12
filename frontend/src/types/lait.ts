@@ -28,6 +28,7 @@ export type AdaptiveQuestionSet = {
 
 export type TutorChatResponse = {
   response: string
+  spoken_response?: string
   provider: string
   latency_ms?: number
   teaching_mode: string

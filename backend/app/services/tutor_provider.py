@@ -98,16 +98,17 @@ def generate_tutor_response(
     learner_context: str | None = None,
     retrieved_context: str | None = None,
     tutoring_decision: dict | None = None,
+    live_voice: bool = False,
 ) -> str:
     primary = active_provider()
     prompt = gemini.build_tutor_prompt(
-        message, subject, learner_context, retrieved_context, tutoring_decision
+        message, subject, learner_context, retrieved_context, tutoring_decision, live_voice=live_voice
     )
     t0 = time.perf_counter()
     if primary == "gemini":
         try:
             reply = gemini.generate_tutor_response(
-                message, subject, learner_context, retrieved_context, tutoring_decision
+                message, subject, learner_context, retrieved_context, tutoring_decision, live_voice=live_voice
             )
             _record_perf(f"gemini:{gemini.last_used_gemini_model()}", (time.perf_counter() - t0) * 1000)
             return reply
@@ -124,7 +125,7 @@ def generate_tutor_response(
     except Exception:
         if os.getenv("GEMINI_API_KEY"):
             reply = gemini.generate_tutor_response(
-                message, subject, learner_context, retrieved_context, tutoring_decision
+                message, subject, learner_context, retrieved_context, tutoring_decision, live_voice=live_voice
             )
             _record_perf(f"gemini:{gemini.last_used_gemini_model()}:fallback", (time.perf_counter() - t0) * 1000)
             return reply
